@@ -24,7 +24,7 @@
     COLS = C.columns || [];
     applyLook();
   }
-  function applyLook() { if (C) document.title = C.pageTitle || "Takip"; }
+  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar"; }
   var COLS = [];
   function T(t) { return TASK_LABEL[t] || [t, ""]; }
   function fill(str, n) { return String(str || "").replace("{n}", n); }
@@ -459,26 +459,40 @@
   function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
   var SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
   var PLUSQ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+  var MENU3 = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  var DOTS = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+  var DOTSV = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  function step(n, title, text, icon) { return '<div class="istep"><span class="n">' + n + '</span><span><b>' + title + "</b><small>" + text + "</small></span>" + (icon ? '<span class="ii">' + icon + "</span>" : "") + "</div>"; }
   function renderInstall() {
-    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Önce uygulamayı ekle</h1><div class="help">Ana ekranına ekle, uygulama gibi tek dokunuşla açılsın.</div></div>';
+    var ua = navigator.userAgent, ios = isIOS(), br = ios ? (/CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : "Safari") : (/SamsungBrowser/.test(ua) ? "Samsung İnternet" : /Chrome/.test(ua) ? "Chrome" : "tarayıcı");
+    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
     if (installed) {
-      h += '<div class="card pad"><div class="istep"><span class="n">✓</span><span><b>Eklendi</b><small>Ana ekranındaki <b>Takip</b> simgesine dokunarak aç.</small></span></div></div>';
+      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar</b> simgesine dokun.") + "</div>";
     } else if (installEvt) {
-      h += '<button class="btn" data-act="install">Ana ekrana ekle</button>';
-    } else if (isIOS()) {
+      h += '<button class="btn" data-act="install">Ana ekrana ekle</button><div class="help" style="text-align:center;margin-top:10px">Telefon onay isteyecek, <b>Yükle</b> ya da <b>Ekle</b>\'ye dokun.</div>';
+    } else if (ios) {
+      h += '<div class="brchip">Şu an <b>' + br + "</b> kullanıyorsun</div>";
       h += '<div class="card pad">';
-      h += '<div class="istep"><span class="n">1</span><span><b>Paylaş düğmesine dokun</b><small>Safari\'de ekranın altında, Chrome\'da adres çubuğunun yanında.</small></span><span class="ii">' + SHARE + "</span></div>";
-      h += '<div class="istep"><span class="n">2</span><span><b>Ana Ekrana Ekle\'yi seç</b><small>Göremiyorsan listeyi aşağı kaydır.</small></span><span class="ii">' + PLUSQ + "</span></div>";
-      h += '<div class="istep"><span class="n">3</span><span><b>Sağ üstte Ekle\'ye dokun</b><small>Sonra ana ekrandaki <b>Takip</b> simgesinden aç.</small></span></div>';
+      if (br === "Safari") {
+        h += step(1, "Paylaş düğmesine dokun", "Ekranın altındaki, kareden yukarı ok çıkan simge. Göremiyorsan adres çubuğundaki <b>•••</b> simgesine dokun, sonra <b>Paylaş</b>.", SHARE);
+      } else {
+        h += step(1, "Menüyü aç", "Adres çubuğu alttaysa solundaki <b>üç çizgi</b> simgesine dokun. Adres çubuğu üstteyse sağ alttaki <b>•••</b> simgesine dokun.", MENU3);
+        h += step(2, "Paylaş'a dokun", "Açılan menüde <b>Paylaş</b> seçeneği var.", SHARE);
+      }
+      var o = br === "Safari" ? 1 : 2;
+      h += step(o + 1, "Ana Ekrana Ekle'yi seç", "Paylaş ekranında listeyi yukarı kaydır, <b>Ana Ekrana Ekle</b> satırını bul.", PLUSQ);
+      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar</b> yazılı gelir, değiştirme.");
       h += "</div>";
-      h += '<div class="arrow" aria-hidden="true">↓</div>';
+      h += '<div class="help" style="margin:0 6px 12px">Link WhatsApp içinde açıldıysa ve bu düğmeleri göremiyorsan, sağ üstteki Safari pusulasına dokunup linki Safari\'de aç.</div>';
     } else {
+      h += '<div class="brchip">Şu an <b>' + br + "</b> kullanıyorsun</div>";
       h += '<div class="card pad">';
-      h += '<div class="istep"><span class="n">1</span><span><b>Tarayıcı menüsünü aç</b><small>Chrome\'da sağ üstteki ⋮ simgesi. Link WhatsApp içinde açıldıysa önce "Chrome\'da aç"ı seç.</small></span></div>';
-      h += '<div class="istep"><span class="n">2</span><span><b>Ana ekrana ekle\'ye dokun</b><small>Bazı telefonlarda "Uygulamayı yükle" yazar.</small></span></div>';
-      h += '<div class="istep"><span class="n">3</span><span><b>Ana ekrandan aç</b><small><b>Takip</b> simgesine dokun.</small></span></div>';
+      h += step(1, "Menüyü aç", "Sağ üstteki <b>⋮</b> (üç nokta) simgesine dokun. Link WhatsApp içinde açıldıysa önce <b>Chrome'da aç</b>'ı seç.", DOTSV);
+      h += step(2, "Ana ekrana ekle'ye dokun", "Bazı telefonlarda <b>Uygulamayı yükle</b> yazar.", PLUSQ);
+      h += step(3, "Onayla", "<b>Ekle</b> ya da <b>Yükle</b>'ye dokun.");
       h += "</div>";
     }
+    h += '<div class="card pad then"><img src="assets/icon-180.png?v=7" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
     h += '<button class="btn sec" data-act="skipinstall">Şimdilik tarayıcıda devam et</button>';
     $("#v-kurulum").innerHTML = h;
   }

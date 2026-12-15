@@ -187,3 +187,11 @@ input.in:focus{border-color:#1a9cc0;background:#fff}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .rot{display:none}
 @media (orientation:landscape) and (max-height:520px){.rot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--bg);text-align:center}.rot div{font-size:44px;transform:rotate(-90deg)}.rot b{font-size:20px}.rot span{font-size:14px;color:var(--mut)}}
+
+.brchip{margin:-6px 6px 12px;font-size:13px;color:var(--mut)}
+.brchip b{color:var(--ink)}
+.then{display:flex;align-items:center;gap:14px}
+.then img{width:52px;height:52px;border-radius:13px;flex:none}
+.then b{display:block;font-size:16px}
+.then small{display:block;font-size:13px;color:var(--mut);margin-top:3px;line-height:1.45}
+.then small b{display:inline;font-size:inherit;color:var(--ink)}
