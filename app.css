@@ -168,6 +168,20 @@ input.in:focus{border-color:#1a9cc0;background:#fff}
 .tabs button.on svg{fill:currentColor;fill-opacity:.12}
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
+.istep{display:flex;align-items:center;gap:14px;padding:12px 0}
+.istep+.istep{border-top:1px solid var(--line)}
+.istep .n{flex:none;width:32px;height:32px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:600;font-size:15px}
+.istep > span:nth-child(2){flex:1}
+.istep b{display:block;font-size:16px;font-weight:600}
+.istep small{display:block;font-size:13px;color:var(--mut);margin-top:3px;line-height:1.45}
+.istep .ii{flex:none;width:40px;height:40px;border-radius:12px;background:#eaf6ff;color:#1a7fd0;display:grid;place-items:center}
+.istep .ii svg{width:22px;height:22px}
+.arrow{text-align:center;font-size:28px;color:#1a7fd0;margin:4px 0 0;animation:bob 1.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(6px)}}
+.codebox{position:relative}
+.codebox .in{padding-right:96px}
+.paste{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:8px 12px;border-radius:10px;background:#fff;border:1px solid #e3e3e8;font-size:14px;font-weight:600}
+.istep small b{display:inline;font-size:inherit;color:var(--ink)}
 
 /* Yakınlaştırma ve yan dönme */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}

@@ -452,9 +452,40 @@
   }
 
   var setupState = { code: "", err: "", busy: false };
+  var installEvt = null, installed = false;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvt = e; if (!S.keys) render(); });
+  window.addEventListener("appinstalled", function () { installed = true; installEvt = null; if (!S.keys) render(); });
+  function isStandalone() { try { return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true; } catch (e) { return false; } }
+  function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  var SHARE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+  var PLUSQ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+  function renderInstall() {
+    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Önce uygulamayı ekle</h1><div class="help">Ana ekranına ekle, uygulama gibi tek dokunuşla açılsın.</div></div>';
+    if (installed) {
+      h += '<div class="card pad"><div class="istep"><span class="n">✓</span><span><b>Eklendi</b><small>Ana ekranındaki <b>Takip</b> simgesine dokunarak aç.</small></span></div></div>';
+    } else if (installEvt) {
+      h += '<button class="btn" data-act="install">Ana ekrana ekle</button>';
+    } else if (isIOS()) {
+      h += '<div class="card pad">';
+      h += '<div class="istep"><span class="n">1</span><span><b>Paylaş düğmesine dokun</b><small>Safari\'de ekranın altında, Chrome\'da adres çubuğunun yanında.</small></span><span class="ii">' + SHARE + "</span></div>";
+      h += '<div class="istep"><span class="n">2</span><span><b>Ana Ekrana Ekle\'yi seç</b><small>Göremiyorsan listeyi aşağı kaydır.</small></span><span class="ii">' + PLUSQ + "</span></div>";
+      h += '<div class="istep"><span class="n">3</span><span><b>Sağ üstte Ekle\'ye dokun</b><small>Sonra ana ekrandaki <b>Takip</b> simgesinden aç.</small></span></div>';
+      h += "</div>";
+      h += '<div class="arrow" aria-hidden="true">↓</div>';
+    } else {
+      h += '<div class="card pad">';
+      h += '<div class="istep"><span class="n">1</span><span><b>Tarayıcı menüsünü aç</b><small>Chrome\'da sağ üstteki ⋮ simgesi. Link WhatsApp içinde açıldıysa önce "Chrome\'da aç"ı seç.</small></span></div>';
+      h += '<div class="istep"><span class="n">2</span><span><b>Ana ekrana ekle\'ye dokun</b><small>Bazı telefonlarda "Uygulamayı yükle" yazar.</small></span></div>';
+      h += '<div class="istep"><span class="n">3</span><span><b>Ana ekrandan aç</b><small><b>Takip</b> simgesine dokun.</small></span></div>';
+      h += "</div>";
+    }
+    h += '<button class="btn sec" data-act="skipinstall">Şimdilik tarayıcıda devam et</button>';
+    $("#v-kurulum").innerHTML = h;
+  }
   function renderSetup() {
+    if (!isStandalone() && !setupState.skip) { renderInstall(); return; }
     var st = setupState, h = '<div class="welcome"><small>Hoş geldin,</small><h1>Birlikte takip edelim</h1><div class="help">Sana gönderilen eşleşme kodunu gir. Bir kez girmen yeterli, bu telefonda saklanır.</div></div>';
-    h += '<div class="card pad"><label class="f" style="margin-top:0">Eşleşme kodu</label><input class="in" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XX" value="' + esc(st.code) + '" style="font-size:20px;letter-spacing:2px;text-transform:uppercase">';
+    h += '<div class="card pad"><label class="f" style="margin-top:0">Eşleşme kodu</label><div class="codebox"><input class="in" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XX" value="' + esc(st.code) + '" style="font-size:20px;letter-spacing:2px;text-transform:uppercase"><button class="paste" data-act="paste" type="button">Yapıştır</button></div>';
     if (st.err) h += '<div class="err">' + esc(st.err) + "</div>";
     h += '<button class="btn" data-act="code"' + (st.busy ? " disabled" : "") + ">" + (st.busy ? "Kontrol ediliyor…" : "Devam") + "</button></div>";
     $("#v-kurulum").innerHTML = h;
@@ -472,6 +503,9 @@
     if (b.dataset.period) { S.period = b.dataset.period; render(); return; }
     if (b.dataset.open) { S.open = S.open === b.dataset.open ? "" : b.dataset.open; render(); return; }
     var act = b.dataset.act;
+    if (act === "install" && installEvt) { var ev2 = installEvt; installEvt = null; ev2.prompt(); try { var ch = await ev2.userChoice; if (ch && ch.outcome === "accepted") installed = true; } catch (e) {} render(); return; }
+    if (act === "skipinstall") { setupState.skip = true; renderSetup(); return; }
+    if (act === "paste") { try { var tx = await navigator.clipboard.readText(); var m = String(tx || "").toUpperCase().match(/[0-9A-Z]{4}-?[0-9A-Z]{4}-?[0-9A-Z]{2}/); $("#code").value = m ? m[0] : String(tx || "").trim(); } catch (e) { toast("Yapıştırılamadı. Kutuya uzun basıp Yapıştır'ı seç."); } return; }
     if (act === "code") {
       var code = ($("#code").value || "").trim();
       setupState.code = code; setupState.err = ""; setupState.busy = true; renderSetup();
@@ -500,6 +534,7 @@
   ["gesturestart", "gesturechange"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
   document.addEventListener("touchmove", function (e) { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("portrait").catch(function () {}); } catch (e) {}
+  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) {} }
   try { localStorage.removeItem("uc_token"); localStorage.removeItem("uc_images"); } catch (e) {}
   render();
   if (S.keys) { pullAll(true); if (S.pending.length) scheduleSave(500); }
