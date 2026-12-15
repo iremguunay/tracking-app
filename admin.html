@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kurulum</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="stylesheet" href="app.css?v=5">
+<style>
+.row2{display:flex;gap:8px;align-items:center}
+.ok{color:#2f9e44;font-size:13px;margin-top:6px}
+.codes{font-family:ui-monospace,Menlo,monospace;font-size:18px;letter-spacing:1px}
+.codes div{display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line)}
+.codes div:first-child{border-top:0}
+textarea.in{min-height:90px;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+ol.help{padding-left:18px}
+</style>
+</head>
+<body>
+<div class="app" style="padding-bottom:40px">
+  <div class="welcome" style="padding-top:20px"><small>Yönetici</small><h1>Eşleşme kodları</h1>
+    <div class="help">Anahtarları buraya yapıştır. Bu sayfa anahtarları hiçbir yere kaydetmez; sadece bağlantıyı dener, her kişi için bir eşleşme kodu üretir ve şifreli <b>keys.json</b> dosyasını hazırlar.</div></div>
+
+  <div class="card pad">
+    <label class="f">Ortak okuma anahtarı</label>
+    <input class="in" id="r" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+    <div id="names" class="help" style="margin-top:8px"></div>
+  </div>
+  <div class="card pad" id="wbox"></div>
+  <button class="btn" id="go">Kontrol et ve kodları üret</button>
+  <div id="log" class="help" style="margin:14px 6px;white-space:pre-line"></div>
+
+  <div id="out" hidden>
+    <div class="card pad"><h3 style="margin:0 0 8px">Kodlar</h3><div class="help">Her kişiye sadece kendi kodunu özelden gönder. Bu sayfayı kapatınca kodlar tekrar gösterilmez.</div><div class="codes" id="codes" style="margin-top:10px"></div></div>
+    <div class="card pad"><h3 style="margin:0 0 8px">keys.json</h3>
+      <ol class="help"><li>Aşağıdaki düğmeyle <b>keys.json</b> dosyasını indir.</li><li>GitHub'da <b>tracking-app</b> deposunu aç › Add file › Upload files.</li><li>Dosyayı sürükle, Commit changes'e bas. Birkaç dakika içinde kodlar çalışır.</li></ol>
+      <a class="btn" id="dl" download="keys.json" href="#">keys.json dosyasını indir</a>
+      <textarea class="in" id="kj" readonly style="margin-top:12px"></textarea>
+    </div>
+  </div>
+</div>
+<script src="config.js?v=5"></script>
+<script>
+(function () {
+  var CFG = window.UC_CONFIG, ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ", ITER = 310000;
+  var $ = function (s) { return document.querySelector(s); };
+  var names = ["Kişi 1", "Kişi 2", "Kişi 3", "Kişi 4"];
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function drawW() {
+    var h = '<label class="f" style="margin-top:0">Kişilere özel yazma anahtarları</label>';
+    CFG.personRepos.forEach(function (repo, i) { h += '<label class="f">' + esc(names[i]) + ' <span style="opacity:.6">(' + repo + ')</span></label><input class="in" id="w' + i + '" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">'; });
+    var keep = CFG.personRepos.map(function (_, i) { var el = $("#w" + i); return el ? el.value : ""; });
+    $("#wbox").innerHTML = h;
+    keep.forEach(function (v, i) { $("#w" + i).value = v; });
+  }
+  drawW();
+  function gh(url, token, opt) {
+    opt = opt || {};
+    return fetch("https://api.github.com" + url, { method: opt.method || "GET", cache: "no-store", headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" }, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  }
+  function b64(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+  function b64enc(s) { return btoa(unescape(encodeURIComponent(s))); }
+  function newCode() {
+    var r = crypto.getRandomValues(new Uint32Array(10)), c = "";
+    for (var i = 0; i < 10; i++) c += ALPHA[r[i] % ALPHA.length];
+    return c;
+  }
+  function pretty(c) { return c.slice(0, 4) + "-" + c.slice(4, 8) + "-" + c.slice(8); }
+  async function enc(code, obj) {
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
+    var key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: ITER, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    var ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+    return { s: b64(salt), iv: b64(iv), c: b64(ct) };
+  }
+  var log = function (t) { $("#log").textContent += t + "\n"; };
+  $("#r").addEventListener("change", async function () {
+    var t = $("#r").value.trim(); if (!t) return;
+    try {
+      var r = await gh("/repos/" + CFG.owner + "/" + CFG.contentRepo + "/contents/" + CFG.dataDir + "/kisiler.json?t=" + Date.now(), t);
+      if (!r.ok) throw 0;
+      var j = await r.json(); names = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g, ""))))).people;
+      $("#names").innerHTML = '<span class="ok">Okuma anahtarı çalışıyor.</span>'; drawW();
+    } catch (e) { $("#names").innerHTML = '<span class="err">Bu anahtarla içerik okunamadı.</span>'; }
+  });
+  $("#go").addEventListener("click", async function () {
+    var btn = $("#go"); btn.disabled = true; $("#log").textContent = ""; $("#out").hidden = true;
+    try {
+      var rt = $("#r").value.trim(); if (!rt) throw new Error("Okuma anahtarını gir.");
+      var wts = CFG.personRepos.map(function (_, i) { return $("#w" + i).value.trim(); });
+      if (wts.some(function (x) { return !x; })) throw new Error("Dört yazma anahtarını da gir.");
+      if (new Set(wts.concat([rt])).size !== 5) throw new Error("Aynı anahtar iki yere girilmiş. Her kutuya farklı anahtar gelmeli.");
+      // Okuma anahtarı: içerik ve 4 kişi deposu okunabilmeli
+      var rc = await gh("/repos/" + CFG.owner + "/" + CFG.contentRepo + "/contents/" + CFG.dataDir + "/icerik.json", rt);
+      if (!rc.ok) throw new Error("Okuma anahtarı " + CFG.contentRepo + " deposunu okuyamıyor.");
+      for (var i = 0; i < 4; i++) {
+        var rr = await gh("/repos/" + CFG.owner + "/" + CFG.personRepos[i], rt);
+        if (!rr.ok) throw new Error("Okuma anahtarı " + CFG.personRepos[i] + " deposunu göremiyor. Anahtara bu depoyu da ekle.");
+      }
+      log("✓ Okuma anahtarı 5 depoyu da okuyabiliyor.");
+      // Okuma anahtarı yazabiliyor mu? Yazmamalı.
+      var tw = await gh("/repos/" + CFG.owner + "/" + CFG.personRepos[0] + "/contents/.yetki-testi", rt, { method: "PUT", body: { message: "test", content: b64enc("x") } });
+      if (tw.ok) {
+        var tj = await tw.json();
+        await gh("/repos/" + CFG.owner + "/" + CFG.personRepos[0] + "/contents/.yetki-testi", rt, { method: "DELETE", body: { message: "test", sha: tj.content.sha } });
+        throw new Error("Okuma anahtarı yazabiliyor. Bu anahtarda Contents izni Read-only olmalı.");
+      }
+      log("✓ Okuma anahtarı hiçbir şeyi değiştiremiyor.");
+      // Yazma anahtarları: kendi deposuna yazabilmeli, başkasınınkine yazamamalı
+      for (i = 0; i < 4; i++) {
+        var repo = CFG.personRepos[i], path = "/repos/" + CFG.owner + "/" + repo + "/contents/" + CFG.personFile;
+        var g = await gh(path + "?t=" + Date.now(), wts[i]);
+        if (g.status === 404) {
+          var p1 = await gh(path, wts[i], { method: "PUT", body: { message: "Başlangıç", content: b64enc(JSON.stringify({ checked: {}, updated: null }, null, 1) + "\n") } });
+          if (!p1.ok) throw new Error(names[i] + " için girilen anahtar " + repo + " deposuna yazamıyor.");
+        } else if (!g.ok) throw new Error(names[i] + " için girilen anahtar " + repo + " deposunu açamıyor.");
+        else {
+          var cur = await g.json();
+          var p2 = await gh(path, wts[i], { method: "PUT", body: { message: "Bağlantı testi", content: cur.content.replace(/\s/g, ""), sha: cur.sha } });
+          if (!p2.ok) throw new Error(names[i] + " için girilen anahtar " + repo + " deposuna yazamıyor.");
+        }
+        var other = CFG.personRepos[(i + 1) % 4];
+        var o = await gh("/repos/" + CFG.owner + "/" + other + "/contents/.yetki-testi", wts[i], { method: "PUT", body: { message: "test", content: b64enc("x") } });
+        if (o.ok) {
+          var oj = await o.json();
+          await gh("/repos/" + CFG.owner + "/" + other + "/contents/.yetki-testi", wts[i], { method: "DELETE", body: { message: "test", sha: oj.content.sha } });
+          throw new Error(names[i] + " için girilen anahtar başka birinin deposuna da yazabiliyor. Bu anahtarda sadece " + repo + " seçili olmalı.");
+        }
+        log("✓ " + names[i] + ": sadece kendi deposuna yazabiliyor.");
+      }
+      log("Kodlar üretiliyor…");
+      var items = [], codes = [];
+      for (i = 0; i < 4; i++) {
+        var code = newCode();
+        codes.push(code);
+        items.push(await enc(code, { i: i, n: names[i], r: rt, w: wts[i] }));
+      }
+      for (i = items.length - 1; i > 0; i--) { var j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); var tmp = items[i]; items[i] = items[j]; items[j] = tmp; }
+      var kf = JSON.stringify({ v: 1, iter: ITER, items: items });
+      $("#codes").innerHTML = codes.map(function (c, i) { return "<div><span style=\"font-family:inherit\">" + esc(names[i]) + "</span><b>" + pretty(c) + "</b></div>"; }).join("");
+      $("#kj").value = kf;
+      $("#dl").href = URL.createObjectURL(new Blob([kf], { type: "application/json" }));
+      $("#out").hidden = false;
+      log("✓ Hazır. Kodları kaydet ve keys.json dosyasını yükle.");
+      CFG.personRepos.forEach(function (_, i) { $("#w" + i).value = ""; }); $("#r").value = "";
+    } catch (e) { log("✗ " + (e.message || e)); }
+    btn.disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

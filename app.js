@@ -3,7 +3,6 @@
   var CFG = window.UC_CONFIG;
   var AYLAR = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
   var GUNLER = ["Pazar","Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi"];
-  var COLORS = ["#1f7a64", "#d0567f", "#c9952c", "#7d5ba6"];
   var C = null, MONTHS = [], DAYS = [], ALL_KEYS = [], TASK_LABEL = {};
 
   function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
@@ -39,20 +38,22 @@
   // ---------- Durum ----------
   function lsGet(k, def) { try { var v = localStorage.getItem(k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var KEYS = lsGet("uc_keys", null);
   var S = {
-    token: lsGet("uc_token", ""),
-    me: lsGet("uc_me", null),
+    keys: KEYS,
+    me: KEYS ? KEYS.i : null,
     people: lsGet("uc_people", ["Kişi 1", "Kişi 2", "Kişi 3", "Kişi 4"]),
     prog: lsGet("uc_prog", [{}, {}, {}, {}]),
     updated: lsGet("uc_upd", [null, null, null, null]),
     pending: lsGet("uc_pending", []),
     content: lsGet("uc_content", null),
-    images: lsGet("uc_images", {}),
     view: "bugun",
     dayIdx: null,
     calWho: null,
     online: null,
-    lastSync: null
+    lastSync: null,
+    rev: 0,
+    fail: 0
   };
   function persist() {
     lsSet("uc_people", S.people); lsSet("uc_prog", S.prog); lsSet("uc_upd", S.updated); lsSet("uc_pending", S.pending);
@@ -61,95 +62,77 @@
   // ---------- GitHub ----------
   function b64enc(s) { return btoa(unescape(encodeURIComponent(s))); }
   function b64dec(s) { return decodeURIComponent(escape(atob(s.replace(/\s/g, "")))); }
-  function api(path, opts) {
+  function api(repo, path, token, opts) {
     opts = opts || {};
-    var url = "https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo + "/contents/" + path;
+    var url = "https://api.github.com/repos/" + CFG.owner + "/" + repo + "/contents/" + path;
     if (!opts.method) url += "?ref=" + encodeURIComponent(CFG.branch) + "&t=" + Date.now();
     return fetch(url, {
       method: opts.method || "GET",
       cache: "no-store",
-      headers: {
-        "Authorization": "Bearer " + (opts.token || S.token),
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "Content-Type": "application/json"
-      },
+      headers: { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
       body: opts.body ? JSON.stringify(opts.body) : undefined
     });
   }
-  function GhError(status, msg) { this.status = status; this.message = msg; }
-  function explain(status) {
-    if (status === 401) return "Erişim anahtarı geçersiz ya da süresi dolmuş.";
-    if (status === 403 || status === 404) return "Veri deposuna erişilemedi. Anahtarın " + CFG.owner + "/" + CFG.repo + " deposunda okuma ve yazma izni olmalı.";
-    if (status === 0) return "İnternet bağlantısı yok. İşaretler telefonda saklanıyor, bağlanınca gönderilecek.";
-    return "GitHub hatası (" + status + ").";
+  function GhError(status, msg, kind) { this.status = status; this.message = msg; this.kind = kind || ""; }
+  function failFrom(r) {
+    if (r.headers && r.headers.get("x-ratelimit-remaining") === "0") return new GhError(r.status, "GitHub istek sınırı doldu. Biraz sonra kendiliğinden yeniden denenecek.", "rate");
+    if (r.status === 401) return new GhError(401, "Eşleşme kodunun süresi dolmuş ya da iptal edilmiş. Grubu kuran kişiden yeni kod iste.", "auth");
+    if (r.status === 403 || r.status === 404) return new GhError(r.status, "Verilere erişilemedi. Eşleşme kodu bu veriler için yetkili değil.", "auth");
+    return new GhError(r.status, "GitHub hatası (" + r.status + ").");
   }
-  async function getJson(path, token) {
+  var OFFLINE = "İnternet bağlantısı yok. İşaretler telefonda saklanıyor, bağlanınca gönderilecek.";
+  async function getJson(repo, path, token, missingOk) {
     var r;
-    try { r = await api(path, { token: token }); } catch (e) { throw new GhError(0, explain(0)); }
-    if (r.status === 404) {
-      // Dosya yok mu, yoksa depo mu yok? Depo varsa dosya yeni oluşturulacak.
-      var rr = await fetch("https://api.github.com/repos/" + CFG.owner + "/" + CFG.repo, { cache: "no-store", headers: { "Authorization": "Bearer " + (token || S.token), "Accept": "application/vnd.github+json" } }).catch(function () { return { status: 0 }; });
-      if (rr.status === 200) return { json: null, sha: null };
-      throw new GhError(rr.status === 200 ? 404 : (rr.status || 0), explain(rr.status === 0 ? 0 : 404));
-    }
-    if (!r.ok) throw new GhError(r.status, explain(r.status));
+    try { r = await api(repo, path, token); } catch (e) { throw new GhError(0, OFFLINE); }
+    if (r.status === 404 && missingOk) return { json: null, sha: null };
+    if (!r.ok) throw failFrom(r);
     var j = await r.json();
     return { json: JSON.parse(b64dec(j.content || "") || "null"), sha: j.sha };
   }
-  async function putJson(path, obj, sha, msg) {
+  async function putJson(repo, path, token, obj, sha, msg) {
     var body = { message: msg, content: b64enc(JSON.stringify(obj, null, 1) + "\n"), branch: CFG.branch };
     if (sha) body.sha = sha;
     var r;
-    try { r = await api(path, { method: "PUT", body: body }); } catch (e) { throw new GhError(0, explain(0)); }
+    try { r = await api(repo, path, token, { method: "PUT", body: body }); } catch (e) { throw new GhError(0, OFFLINE); }
     if (r.status === 409 || r.status === 422) throw new GhError(409, "conflict");
-    if (!r.ok) throw new GhError(r.status, explain(r.status));
-    var j = await r.json();
-    return j.content.sha;
+    if (!r.ok) throw failFrom(r);
+    return (await r.json()).content.sha;
   }
-  var P = function (i) { return CFG.dataDir + "/kisi" + (i + 1) + ".json"; };
-  var PEOPLE = function () { return CFG.dataDir + "/kisiler.json"; };
-  var CONTENT = function () { return CFG.dataDir + "/icerik.json"; };
-  async function loadContent(token) {
-    var cj = await getJson(CONTENT(), token);
-    if (!cj.json || !cj.json.months) throw new GhError(404, "Veri deposunda içerik dosyası bulunamadı.");
-    var imgs = {}, want = cj.json.images || {};
-    await Promise.all(Object.keys(want).map(async function (k) {
-      if (imgs[k] && imgs["_" + k] === want[k]) return;
-      try {
-        var r = await api(CFG.dataDir + "/" + want[k], { token: token });
-        if (!r.ok) return;
-        var j = await r.json();
-        imgs[k] = "data:image/png;base64," + (j.content || "").replace(/\s/g, ""); imgs["_" + k] = want[k];
-      } catch (e) {}
-    }));
-    S.content = cj.json; S.images = imgs;
-    lsSet("uc_content", S.content); lsSet("uc_images", S.images);
+  function RD() { return S.keys.r; }
+  function WR() { return S.keys.w; }
+  var MYREPO = function () { return CFG.personRepos[S.me]; };
+  async function loadContent(readToken) {
+    var cj = await getJson(CFG.contentRepo, CFG.dataDir + "/icerik.json", readToken || RD());
+    if (!cj.json || !cj.json.months) throw new GhError(404, "İçerik bulunamadı.", "auth");
+    S.content = cj.json; lsSet("uc_content", S.content);
     buildCalendar(S.content);
   }
 
+  var pulling = false;
   async function pullAll(silent) {
-    if (!S.token) return;
-    setSync("Eşitleniyor…");
+    if (!S.keys || pulling) return;
+    pulling = true;
+    var rev0 = S.rev;
+    if (!S.pending.length) setSync("Eşitleniyor…");
     try {
       await loadContent();
-      var res = await Promise.all([getJson(PEOPLE())].concat([0, 1, 2, 3].map(function (i) { return getJson(P(i)); })));
+      var res = await Promise.all([getJson(CFG.contentRepo, CFG.dataDir + "/kisiler.json", RD(), true)].concat(CFG.personRepos.map(function (repo) { return getJson(repo, CFG.personFile, RD(), true); })));
       if (res[0].json && Array.isArray(res[0].json.people)) S.people = res[0].json.people.slice(0, 4);
       for (var i = 0; i < 4; i++) {
         var j = res[i + 1].json;
-        var checked = (j && j.checked) || {};
-        if (i === S.me) checked = applyOps(Object.assign({}, checked), S.pending);
-        S.prog[i] = checked;
-        S.updated[i] = j && j.updated || null;
+        // Kendi verimde: yenileme sürerken işaret ya da kayıt olduysa telefondaki hâl daha güncel
+        if (i === S.me && (S.rev !== rev0 || saving || S.pending.length)) continue;
+        S.prog[i] = (j && j.checked) || {};
+        S.updated[i] = (j && j.updated) || null;
       }
       S.online = true; S.lastSync = new Date();
-      persist(); if (!(S.view === "ayar" && S.open === "names")) render();
-      if (S.pending.length) scheduleSave(200);
+      persist(); render();
       setSync();
     } catch (e) {
-      S.online = false; setSync(e.message || "Eşitlenemedi");
+      S.online = e.status === 0 ? false : S.online;
+      setSync(e.message || "Eşitlenemedi");
       if (!silent && e.status !== 0) toast(e.message);
-    }
+    } finally { pulling = false; }
   }
   function applyOps(checked, ops) {
     ops.forEach(function (o) { if (o.v) checked[o.id] = 1; else delete checked[o.id]; });
@@ -158,38 +141,39 @@
   var saveTimer = null, saving = false;
   function scheduleSave(ms) { clearTimeout(saveTimer); saveTimer = setTimeout(saveMine, ms == null ? 1200 : ms); }
   async function saveMine() {
-    if (S.me == null || !S.token || !S.pending.length) return;
+    if (S.me == null || !S.keys || !S.pending.length) return;
     if (saving) { scheduleSave(800); return; }
     saving = true; setSync("Kaydediliyor…");
-    var ops = S.pending.slice();
+    var ops = S.pending.slice(), ok = false, err = null;
     try {
-      for (var attempt = 0; attempt < 3; attempt++) {
-        var cur = await getJson(P(S.me));
+      for (var attempt = 0; attempt < 3 && !ok; attempt++) {
+        var cur = await getJson(MYREPO(), CFG.personFile, WR(), true);
         var checked = applyOps(Object.assign({}, (cur.json && cur.json.checked) || {}), ops);
         var now = new Date().toISOString();
-        var obj = { name: S.people[S.me], checked: sortObj(checked), updated: now };
         try {
-          await putJson(P(S.me), obj, cur.sha, S.people[S.me] + ": " + describe(ops));
+          await putJson(MYREPO(), CFG.personFile, WR(), { checked: sortObj(checked), updated: now }, cur.sha, describe(ops));
           S.pending = S.pending.slice(ops.length);
           S.prog[S.me] = applyOps(Object.assign({}, checked), S.pending);
-          S.updated[S.me] = now; S.online = true; S.lastSync = new Date();
-          persist(); setSync(); render();
-          break;
-        } catch (e) {
-          if (e.status !== 409 || attempt === 2) throw e;
-        }
+          S.updated[S.me] = now; S.online = true; S.lastSync = new Date(); S.rev++; S.fail = 0;
+          ok = true;
+        } catch (e) { if (e.status !== 409 || attempt === 2) throw e; }
       }
-    } catch (e) {
-      S.online = false; setSync(e.status === 0 ? "Çevrimdışı: işaretler telefonda bekliyor" : e.message);
-      if (e.status !== 0) toast(e.message);
-      setTimeout(function () { if (S.pending.length) scheduleSave(0); }, 30000);
-    } finally { saving = false; }
-    if (S.pending.length) scheduleSave(500);
+    } catch (e) { err = e; }
+    saving = false;
+    persist();
+    if (ok) { setSync(); render(); if (S.pending.length) scheduleSave(300); return; }
+    // Hata: art arda denemek yerine giderek uzayan aralıklarla bekle
+    S.fail++;
+    if (err.status === 0) S.online = false;
+    var wait = err.kind === "auth" ? 300000 : Math.min(300000, 10000 * Math.pow(2, S.fail - 1));
+    setSync(err.message);
+    if (S.fail === 1 && err.status !== 0) toast(err.message);
+    scheduleSave(wait);
   }
   function sortObj(o) { var r = {}; Object.keys(o).sort().forEach(function (k) { r[k] = o[k]; }); return r; }
   function describe(ops) {
     var last = ops[ops.length - 1];
-    return ops.length === 1 ? (last.v ? "işaretledi " : "kaldırdı ") + last.id : ops.length + " değişiklik";
+    return ops.length === 1 ? (last.v ? "işaretlendi " : "kaldırıldı ") + last.id : ops.length + " değişiklik";
   }
 
   function toggle(k) {
@@ -198,8 +182,34 @@
     var v = !mine[k];
     if (v) mine[k] = 1; else delete mine[k];
     S.pending.push({ id: k, v: v ? 1 : 0 });
+    S.rev++;
     persist(); render(); scheduleSave();
     if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+  }
+
+  // ---------- Eşleşme kodu ----------
+  var ALPHA = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  function normCode(s) { return String(s || "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1"); }
+  function fromB64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  async function deriveKey(code, salt, iter) {
+    var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(code), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  }
+  async function unlock(code) {
+    var r;
+    try { r = await fetch(CFG.keysFile + "?t=" + Date.now(), { cache: "no-store" }); } catch (e) { throw new Error("İnternet bağlantısı yok."); }
+    if (!r.ok) throw new Error("Uygulama henüz kurulmamış. Grubu kuran kişiye haber ver.");
+    var kf = await r.json(), c = normCode(code);
+    if (c.length < 8) throw new Error("Kod eksik görünüyor.");
+    for (var n = 0; n < kf.items.length; n++) {
+      var it = kf.items[n];
+      try {
+        var key = await deriveKey(c, fromB64(it.s), kf.iter);
+        var plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(it.iv) }, key, fromB64(it.c));
+        return JSON.parse(new TextDecoder().decode(plain));
+      } catch (e) { /* bu kişiye ait değil */ }
+    }
+    throw new Error("Kod tanınmadı. Harfleri kontrol edip yeniden dene.");
   }
 
   // ---------- Yardımcılar ----------
@@ -262,9 +272,9 @@
   function dayDone(i, day) { var c = S.prog[i] || {}; return day.tasks.filter(function (t) { return c[key(day, t)]; }).length; }
 
   function render() {
-    if (!S.token || S.me == null || !C) {
-      if (S.token && S.me != null && S.content) { buildCalendar(S.content); }
-      else { show("kurulum"); if (S.token && S.me != null) $("#v-kurulum").innerHTML = '<div class="welcome"><div class="help">Yükleniyor…</div></div>'; else renderSetup(); return; }
+    if (!S.keys || !C) {
+      if (S.keys && S.content) { buildCalendar(S.content); }
+      else { show("kurulum"); if (S.keys) $("#v-kurulum").innerHTML = '<div class="welcome"><div class="help">Yükleniyor…</div></div>'; else renderSetup(); return; }
     }
     ({ bugun: renderToday, takvim: renderCal, grup: renderGroup, ayar: renderSettings })[S.view]();
     show(S.view);
@@ -293,19 +303,21 @@
     var tIso = todayIso(), ti = dayIndexFor(tIso);
     if (S.dayIdx == null) S.dayIdx = Math.max(0, Math.min(DAYS.length - 1, ti));
     var day = DAYS[S.dayIdx], mine = S.prog[S.me] || {}, h = "";
-    var big = day.id === tIso ? esc(day.hijri) : esc(day.hijri);
+    var big = esc(day.hijri);
     header("Merhaba, " + esc(S.people[S.me]), big, (day.id === tIso ? "Bugün, " : "") + day.d.getDate() + " " + AYLAR[day.d.getMonth()] + " " + GUNLER[day.wd] + ' <span style="opacity:.4">·</span> ' + syncLine());
 
     if (ti < 0) h += '<div class="note">⏳ ' + esc(fill(C.beforeText, Math.ceil((DAYS[0].d - new Date()) / 86400000))) + "</div>";
 
     // Gösterge: içinde bulunulan ayın bugüne kadarki ilerlemesi
-    var st = stats(S.me, tIso), m = day.m, mp = periodStats(S.me, m.key, tIso);
+    var m = day.m;
+    if (!DAYS.some(function (d) { return d.m === m && d.tasks.length; })) { for (var q = S.dayIdx; q >= 0; q--) if (DAYS[q].tasks.length) { m = DAYS[q].m; break; } }
+    var st = stats(S.me, tIso), mp = periodStats(S.me, m.key, tIso);
     var rankList = S.people.map(function (_, i) { return { i: i, p: periodStats(i, "all", tIso).p }; }).sort(function (a, b) { return b.p - a.p; });
     var myRank = rankList.findIndex(function (x) { return x.i === S.me; }) + 1;
     var dn = dayDone(S.me, day);
     h += '<div class="card"><div class="ch"><div><h2>' + esc(m.ay) + ' ilerlemesi</h2><div class="s">Bugüne kadarki görevler</div></div><span class="r">' + mp.d + " / " + mp.t + "</span></div>";
     h += '<div class="gauge">' + gaugeSvg(mp.p) + '<div class="mid"><div class="e">' + esc(m.emoji) + "</div><b>%" + mp.p + "</b><span>tamamlandı</span></div></div>";
-    h += '<div class="trio"><div><span class="e">✅</span><span><small>Bugün</small><b>' + dn + "/" + day.tasks.length + '</b></span></div><div><span class="e">🔥</span><span><small>Seri</small><b>' + st.streak + ' gün</b></span></div><div><span class="e">🏅</span><span><small>Grupta</small><b>' + myRank + ". sıra</b></span></div></div>";
+    h += '<div class="trio"><div><span class="e">✅</span><span><small>Bugün</small><b>' + (day.tasks.length ? dn + "/" + day.tasks.length : "Bayram") + '</b></span></div><div><span class="e">🔥</span><span><small>Seri</small><b>' + st.streak + ' gün</b></span></div><div><span class="e">🏅</span><span><small>Grupta</small><b>' + myRank + ". sıra</b></span></div></div>";
 
     // Haftalık seri
     var mon = new Date(day.d); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
@@ -410,7 +422,7 @@
     var sorted = list.slice().sort(function (a, b) { return b.p.p - a.p.p || b.p.d - a.p.d; });
     var started = list.some(function (x) { return x.p.t; });
     var mine = sorted.findIndex(function (x) { return x.i === S.me; }) + 1;
-    h += '<div class="card"><div class="ch"><div><h2>Sıralama</h2><div class="s">' + (started ? "Harika gidiyorsun, " + mine + ". sıradasın" : "Bu dönem henüz başlamadı") + "</div></div></div>";
+    h += '<div class="card"><div class="ch"><div><h2>Sıralama</h2><div class="s">' + (!started ? "Bu dönem henüz başlamadı" : mine === 1 ? "Harika gidiyorsun, zirvedesin" : "Şu an " + mine + ". sıradasın") + "</div></div></div>";
     var order = [sorted[1], sorted[0], sorted[2]], cls = ["g2", "g1", "g3"], hts = [62, 82, 50];
     h += '<div class="pod">';
     order.forEach(function (x, j) {
@@ -430,40 +442,21 @@
   function renderSettings() {
     var o = S.open || "";
     header("Ayarlar", "Profil ve uygulama");
-    var h = '<button class="li" data-open="me">' + tile(S.me) + '<span class="lt">Ben kimim</span><span class="lv">' + esc(S.people[S.me]) + "</span>" + CHEV + "</button>";
-    if (o === "me") {
-      h += '<div class="panel"><label class="f">Bu telefonda işaretleyen kişi</label><div class="pick">';
-      S.people.forEach(function (nm, i) { h += '<button data-me="' + i + '" class="' + (i === S.me ? "on" : "") + '">' + tile(i) + esc(nm) + "</button>"; });
-      h += "</div></div>";
-    }
-    h += '<button class="li" data-open="names"><span class="lt">Kişiler</span><span class="lv">' + S.people.map(esc).join(", ") + "</span>" + CHEV + "</button>";
-    if (o === "names") {
-      h += '<div class="panel">';
-      S.people.forEach(function (nm, i) { h += '<label class="f">Kişi ' + (i + 1) + '</label><input class="in" maxlength="24" data-name="' + i + '" value="' + esc(nm) + '">'; });
-      h += '<button class="btn" data-act="names">Adları kaydet</button></div>';
-    }
+    var h = '<div class="li">' + tile(S.me) + '<span class="lt">' + esc(S.people[S.me]) + '</span><span class="lv">Bu telefon</span></div>';
     h += '<button class="li" data-act="sync"><span class="lt">Şimdi eşitle</span><span class="lv">' + (S.lastSync ? rel(S.lastSync.toISOString()) : "henüz yok") + (S.pending.length ? " · " + S.pending.length + " bekliyor" : "") + "</span>" + CHEV + "</button>";
     h += '<button class="li" data-open="home"><span class="lt">Ana ekrana ekle</span><span class="lv">Nasıl?</span>' + CHEV + "</button>";
     if (o === "home") h += '<div class="panel help" style="padding-top:16px">iPhone: Safari\'de Paylaş düğmesi › Ana Ekrana Ekle.<br>Android: Chrome menüsü (⋮) › Ana ekrana ekle.</div>';
-    h += '<button class="li" data-open="out"><span class="lt">Erişim anahtarı</span><span class="lv">Kayıtlı</span>' + CHEV + "</button>";
-    if (o === "out") h += '<div class="panel"><div class="help" style="padding-top:12px">Anahtarı silersen bu telefondaki işaretler ve ayarlar da silinir. Gönderilmiş işaretler depoda kalır.</div><button class="btn sec" data-act="logout">Anahtarı bu telefondan sil</button></div>';
+    h += '<button class="li" data-open="out"><span class="lt">Eşleşme kodu</span><span class="lv">Bu telefonda kayıtlı</span>' + CHEV + "</button>";
+    if (o === "out") h += '<div class="panel"><div class="help" style="padding-top:12px">Kodu bu telefondan silersen yeniden girmen gerekir. Gönderilmiş işaretlerin kaybolmaz.' + (S.pending.length ? " <b>Henüz gönderilmemiş " + S.pending.length + " işaretin var, önce internete bağlanıp eşitle.</b>" : "") + '</div><button class="btn sec" data-act="logout">Kodu bu telefondan sil</button></div>';
     $("#v-ayar").innerHTML = h;
   }
 
-  var setupState = { token: "", step: 1, err: "", busy: false, pick: null };
+  var setupState = { code: "", err: "", busy: false };
   function renderSetup() {
-    var st = setupState, h = '<div class="welcome">';
-    if (st.step === 1) {
-      h += '<small>Hoş geldin,</small><h1>Birlikte takip edelim</h1><div class="help">Devam etmek için sana gönderilen erişim anahtarını gir. Bir kez girmen yeterli, sadece bu telefonda saklanır.</div></div>';
-      h += '<div class="card pad"><label class="f" style="margin-top:0">Erişim anahtarı</label><input class="in" id="tok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" value="' + esc(st.token) + '">';
-      if (st.err) h += '<div class="err">' + esc(st.err) + "</div>";
-      h += '<button class="btn" data-act="tok"' + (st.busy ? " disabled" : "") + ">" + (st.busy ? "Kontrol ediliyor…" : "Devam") + "</button></div>";
-    } else {
-      h += '<small>Son adım,</small><h1>Sen kimsin?</h1><div class="help">' + esc(C && C.intro || "") + "</div></div>";
-      h += '<div class="card pad"><div class="pick">';
-      S.people.forEach(function (nm, i) { h += '<button data-pick="' + i + '" class="' + (st.pick === i ? "on" : "") + '">' + tile(i) + esc(nm) + "</button>"; });
-      h += '</div><button class="btn" data-act="start"' + (st.pick == null ? " disabled" : "") + ">Başla</button></div>";
-    }
+    var st = setupState, h = '<div class="welcome"><small>Hoş geldin,</small><h1>Birlikte takip edelim</h1><div class="help">Sana gönderilen eşleşme kodunu gir. Bir kez girmen yeterli, bu telefonda saklanır.</div></div>';
+    h += '<div class="card pad"><label class="f" style="margin-top:0">Eşleşme kodu</label><input class="in" id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XX" value="' + esc(st.code) + '" style="font-size:20px;letter-spacing:2px;text-transform:uppercase">';
+    if (st.err) h += '<div class="err">' + esc(st.err) + "</div>";
+    h += '<button class="btn" data-act="code"' + (st.busy ? " disabled" : "") + ">" + (st.busy ? "Kontrol ediliyor…" : "Devam") + "</button></div>";
     $("#v-kurulum").innerHTML = h;
   }
 
@@ -478,49 +471,36 @@
     if (b.dataset.who != null) { S.calWho = Number(b.dataset.who); render(); return; }
     if (b.dataset.period) { S.period = b.dataset.period; render(); return; }
     if (b.dataset.open) { S.open = S.open === b.dataset.open ? "" : b.dataset.open; render(); return; }
-    if (b.dataset.me != null) { S.me = Number(b.dataset.me); S.pending = []; S.open = ""; lsSet("uc_me", S.me); persist(); toast(S.people[S.me] + " olarak işaretliyorsun"); render(); pullAll(); return; }
-    if (b.dataset.pick != null) { setupState.pick = Number(b.dataset.pick); renderSetup(); return; }
     var act = b.dataset.act;
-    if (act === "tok") {
-      var tok = ($("#tok").value || "").trim();
-      setupState.token = tok; setupState.err = "";
-      if (!tok) { setupState.err = "Anahtarı yapıştır."; renderSetup(); return; }
-      setupState.busy = true; renderSetup();
+    if (act === "code") {
+      var code = ($("#code").value || "").trim();
+      setupState.code = code; setupState.err = ""; setupState.busy = true; renderSetup();
       try {
-        await loadContent(tok);
-        var pj = await getJson(PEOPLE(), tok);
-        S.token = tok;
-        if (pj.json && Array.isArray(pj.json.people)) S.people = pj.json.people.slice(0, 4);
-        else await putJson(PEOPLE(), { people: S.people }, null, "Kişi listesi oluşturuldu");
-        lsSet("uc_token", tok); persist();
-        setupState.step = 2;
-      } catch (e) { setupState.err = e.message; }
-      setupState.busy = false; renderSetup(); return;
+        var k = await unlock(code);
+        await loadContent(k.r);
+        S.keys = k; S.me = k.i; lsSet("uc_keys", k);
+        if (k.n) S.people[k.i] = k.n;
+        S.view = "bugun"; setupState = { code: "", err: "", busy: false };
+        render(); pullAll();
+      } catch (e) { setupState.err = e.message; setupState.busy = false; renderSetup(); }
+      return;
     }
-    if (act === "start") { S.me = setupState.pick; lsSet("uc_me", S.me); S.view = "bugun"; render(); pullAll(); return; }
-    if (act === "sync") { await saveMine(); await pullAll(); toast("Güncellendi"); return; }
-    if (act === "logout") { try { ["uc_token", "uc_me", "uc_content", "uc_images", "uc_people", "uc_prog", "uc_upd", "uc_pending"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} location.reload(); return; }
-    if (act === "names") {
-      var names = [0, 1, 2, 3].map(function (i) { var v = ($('[data-name="' + i + '"]').value || "").trim(); return v || ("Kişi " + (i + 1)); });
-      b.disabled = true;
-      try {
-        for (var a = 0; a < 3; a++) {
-          var cur = await getJson(PEOPLE());
-          try { await putJson(PEOPLE(), { people: names }, cur.sha, "Kişi adları güncellendi"); break; }
-          catch (e) { if (e.status !== 409 || a === 2) throw e; }
-        }
-        S.people = names; S.open = ""; persist(); toast("Adlar kaydedildi"); render();
-      } catch (e) { toast(e.message); b.disabled = false; }
-    }
+    if (act === "sync") { S.fail = 0; await saveMine(); await pullAll(); toast("Güncellendi"); return; }
+    if (act === "logout") { try { ["uc_keys", "uc_content", "uc_people", "uc_prog", "uc_upd", "uc_pending", "uc_token", "uc_me", "uc_images"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} location.reload(); return; }
   });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target.id === "code") { var b = document.querySelector('[data-act="code"]'); if (b) b.click(); } });
   function jumpToday() {
     var el = document.getElementById("d-" + todayIso());
     if (el) setTimeout(function () { el.scrollIntoView({ block: "center" }); }, 30);
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) pullAll(true); });
-  window.addEventListener("online", function () { if (S.pending.length) scheduleSave(0); pullAll(true); });
-  setInterval(function () { if (!document.hidden && S.token && S.me != null) pullAll(true); }, 60000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && S.keys) { pullAll(true); if (S.pending.length) scheduleSave(0); } });
+  window.addEventListener("online", function () { S.fail = 0; if (S.pending.length) scheduleSave(0); pullAll(true); });
+  setInterval(function () { if (!document.hidden && S.keys) pullAll(true); }, 90000);
 
+  ["gesturestart", "gesturechange"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
+  document.addEventListener("touchmove", function (e) { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("portrait").catch(function () {}); } catch (e) {}
+  try { localStorage.removeItem("uc_token"); localStorage.removeItem("uc_images"); } catch (e) {}
   render();
-  if (S.token && S.me != null) pullAll(true);
+  if (S.keys) { pullAll(true); if (S.pending.length) scheduleSave(500); }
 })();

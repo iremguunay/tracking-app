@@ -168,3 +168,8 @@ input.in:focus{border-color:#1a9cc0;background:#fff}
 .tabs button.on svg{fill:currentColor;fill-opacity:.12}
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 .toast.show{opacity:1}
+
+/* Yakınlaştırma ve yan dönme */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.rot{display:none}
+@media (orientation:landscape) and (max-height:520px){.rot{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--bg);text-align:center}.rot div{font-size:44px;transform:rotate(-90deg)}.rot b{font-size:20px}.rot span{font-size:14px;color:var(--mut)}}
