@@ -24,7 +24,7 @@
     COLS = C.columns || [];
     applyLook();
   }
-  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar"; }
+  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar Takip"; }
   var COLS = [];
   function T(t) { return TASK_LABEL[t] || [t, ""]; }
   function fill(str, n) { return String(str || "").replace("{n}", n); }
@@ -465,9 +465,9 @@
   function step(n, title, text, icon) { return '<div class="istep"><span class="n">' + n + '</span><span><b>' + title + "</b><small>" + text + "</small></span>" + (icon ? '<span class="ii">' + icon + "</span>" : "") + "</div>"; }
   function renderInstall() {
     var ua = navigator.userAgent, ios = isIOS(), br = ios ? (/CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : "Safari") : (/SamsungBrowser/.test(ua) ? "Samsung İnternet" : /Chrome/.test(ua) ? "Chrome" : "tarayıcı");
-    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
+    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar Takip, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
     if (installed) {
-      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar</b> simgesine dokun.") + "</div>";
+      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar Takip</b> simgesine dokun.") + "</div>";
     } else if (installEvt) {
       h += '<button class="btn" data-act="install">Ana ekrana ekle</button><div class="help" style="text-align:center;margin-top:10px">Telefon onay isteyecek, <b>Yükle</b> ya da <b>Ekle</b>\'ye dokun.</div>';
     } else if (ios) {
@@ -481,7 +481,7 @@
       }
       var o = br === "Safari" ? 1 : 2;
       h += step(o + 1, "Ana Ekrana Ekle'yi seç", "Paylaş ekranında listeyi yukarı kaydır, <b>Ana Ekrana Ekle</b> satırını bul.", PLUSQ);
-      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar</b> yazılı gelir, değiştirme.");
+      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar Takip</b> yazılı gelir, değiştirme.");
       h += "</div>";
       h += '<div class="help" style="margin:0 6px 12px">Link WhatsApp içinde açıldıysa ve bu düğmeleri göremiyorsan, sağ üstteki Safari pusulasına dokunup linki Safari\'de aç.</div>';
     } else {
@@ -492,7 +492,7 @@
       h += step(3, "Onayla", "<b>Ekle</b> ya da <b>Yükle</b>'ye dokun.");
       h += "</div>";
     }
-    h += '<div class="card pad then"><img src="assets/icon-180.png?v=10" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
+    h += '<div class="card pad then"><img src="assets/icon-180.png?v=10" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar Takip</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
     h += '<button class="btn sec" data-act="skipinstall">Şimdilik tarayıcıda devam et</button>';
     $("#v-kurulum").innerHTML = h;
   }
