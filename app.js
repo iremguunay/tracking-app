@@ -492,7 +492,7 @@
       h += step(3, "Onayla", "<b>Ekle</b> ya da <b>Yükle</b>'ye dokun.");
       h += "</div>";
     }
-    h += '<div class="card pad then"><img src="assets/icon-180.png?v=8" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
+    h += '<div class="card pad then"><img src="assets/icon-180.png?v=9" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
     h += '<button class="btn sec" data-act="skipinstall">Şimdilik tarayıcıda devam et</button>';
     $("#v-kurulum").innerHTML = h;
   }
