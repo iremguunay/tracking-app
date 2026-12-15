@@ -171,6 +171,24 @@ input.in:focus{border-color:#1a9cc0;background:#fff}
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:440px;display:flex;gap:2px;padding:5px;border-radius:999px;background:rgba(255,255,255,.68);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:.5px solid rgba(255,255,255,.75);box-shadow:0 12px 32px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.05),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(0,0,0,.03);z-index:10}
 .tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px 6px;border-radius:999px;color:#3a3a3c;font-size:10.5px;font-weight:600;letter-spacing:.1px;transition:background .25s,color .25s,transform .15s}
 .tabs button:active{transform:scale(.94)}
+.tabs{view-transition-name:tabs}
+.app{view-transition-name:page}
+::view-transition-group(tabs){animation:none}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-group(page){animation-duration:.36s}
+@keyframes vtIn{from{opacity:0;transform:translateY(10px) scale(.985)}}
+@keyframes vtOut{to{opacity:0;transform:scale(.99)}}
+@keyframes vtInR{from{opacity:0;transform:translateX(40px)}}
+@keyframes vtOutL{to{opacity:0;transform:translateX(-28px)}}
+@keyframes vtInL{from{opacity:0;transform:translateX(-40px)}}
+@keyframes vtOutR{to{opacity:0;transform:translateX(28px)}}
+::view-transition-old(page){animation:vtOut .18s ease both}
+::view-transition-new(page){animation:vtIn .38s cubic-bezier(.32,.72,0,1) both}
+html[data-dir=next]::view-transition-old(page){animation:vtOutL .22s ease both}
+html[data-dir=next]::view-transition-new(page){animation:vtInR .4s cubic-bezier(.32,.72,0,1) both}
+html[data-dir=prev]::view-transition-old(page){animation:vtOutR .22s ease both}
+html[data-dir=prev]::view-transition-new(page){animation:vtInL .4s cubic-bezier(.32,.72,0,1) both}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 .tabs button svg{width:25px;height:25px}
 .tabs button.on{color:#0a84ff;background:rgba(118,118,128,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 .tabs button.on svg{fill:currentColor;fill-opacity:.18}

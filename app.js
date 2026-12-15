@@ -531,11 +531,11 @@
   // ---------- Olaylar ----------
   document.addEventListener("click", async function (ev) {
     var b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.v) { S.view = b.dataset.v; S.open = ""; render(); window.scrollTo(0, 0); if (S.view === "takvim") jumpToday(); if (S.view === "grup") pullAll(true); return; }
+    if (b.dataset.v) { var nv = b.dataset.v; if (nv === S.view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; } vt("tab", function () { S.view = nv; S.open = ""; render(); window.scrollTo(0, 0); if (S.view === "takvim") jumpToday(); }); if (nv === "grup") pullAll(true); return; }
     if (b.dataset.k && !b.disabled) { toggle(b.dataset.k); return; }
-    if (b.dataset.day != null) { S.dayIdx = Number(b.dataset.day); render(); return; }
-    if (b.dataset.nav === "today") { S.dayIdx = null; render(); return; }
-    if (b.dataset.nav) { S.dayIdx = Math.max(0, Math.min(DAYS.length - 1, S.dayIdx + Number(b.dataset.nav))); render(); return; }
+    if (b.dataset.day != null) { var nd = Number(b.dataset.day); if (nd === S.dayIdx) return; vt(nd > S.dayIdx ? "next" : "prev", function () { S.dayIdx = nd; render(); }); return; }
+    if (b.dataset.nav === "today") { vt("tab", function () { S.dayIdx = null; render(); }); return; }
+    if (b.dataset.nav) { var stp = Number(b.dataset.nav); vt(stp > 0 ? "next" : "prev", function () { S.dayIdx = Math.max(0, Math.min(DAYS.length - 1, S.dayIdx + stp)); render(); }); return; }
     if (b.dataset.who != null) { S.calWho = Number(b.dataset.who); render(); return; }
     if (b.dataset.period) { S.period = b.dataset.period; render(); return; }
     if (b.dataset.open) { S.open = S.open === b.dataset.open ? "" : b.dataset.open; render(); return; }
@@ -560,6 +560,14 @@
     if (act === "logout") { try { ["uc_keys", "uc_content", "uc_people", "uc_prog", "uc_upd", "uc_pending", "uc_token", "uc_me", "uc_images"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} location.reload(); return; }
   });
   document.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && ev.target.id === "code") { var b = document.querySelector('[data-act="code"]'); if (b) b.click(); } });
+  // Apple tarzı geçiş: destekleyen tarayıcıda yumuşak geçiş, diğerlerinde anında
+  function vt(dir, fn) {
+    var reduce = false; try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+    if (!document.startViewTransition || reduce) { fn(); return; }
+    var root = document.documentElement; root.dataset.dir = dir;
+    try { var t = document.startViewTransition(fn); t.finished.then(function () { delete root.dataset.dir; }, function () { delete root.dataset.dir; }); }
+    catch (e) { delete root.dataset.dir; fn(); }
+  }
   function jumpToday() {
     var el = document.getElementById("d-" + todayIso());
     if (el) setTimeout(function () { el.scrollIntoView({ block: "center" }); }, 30);
