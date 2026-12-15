@@ -477,7 +477,7 @@
 
   // ---------- Bildirimler ----------
   // Ayarlar kişinin kendi deposunda notify.json içinde durur; gönderimi GitHub'daki zamanlı görev yapar.
-  var NTF_DEF = { aksam: { on: true, saat: 20 }, ozel: { on: true, saat: 18 } };
+  var NTF_DEF = { aksam: { on: false, saat: 20 }, ozel: { on: false, saat: 18 } };
   S.ntf = lsGet("uc_ntf", null); S.ntfBusy = false; S.ntfErr = ""; S.thisSub = null;
   function pushOk() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
   function cfgOf(o) { o = o || {}; return { aksam: Object.assign({}, NTF_DEF.aksam, o.aksam), ozel: Object.assign({}, NTF_DEF.ozel, o.ozel), subs: Array.isArray(o.subs) ? o.subs.slice() : [] }; }
@@ -497,17 +497,17 @@
       catch (e) { if (e.status !== 409 || a === 2) throw e; }
     }
   }
-  async function enableNtf() {
-    if (!pushOk() || S.ntfBusy) return;
+  function ntfReady() { return pushOk() && !!S.thisSub && Notification.permission === "granted"; }
+  async function enableNtf(kind) {
+    if (!pushOk() || S.ntfBusy) { render(); return; }
     S.ntfBusy = true; S.ntfErr = "";
     try {
       var p = await Notification.requestPermission();
       if (p !== "granted") throw new Error(p === "denied" ? "Bildirim izni kapalı. Telefonun Ayarlar › Bildirimler bölümünden Üç Aylar Takip için izin ver." : "İzin verilmedi.");
-      render();
       var reg = await navigator.serviceWorker.ready;
       var sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(CFG.vapidPublic) }));
       var js = sub.toJSON();
-      await saveNtf(function (n) { n.subs = n.subs.filter(function (s) { return s.endpoint !== js.endpoint; }); n.subs.push({ endpoint: js.endpoint, keys: js.keys, at: todayIso() }); n.subs = n.subs.slice(-3); });
+      await saveNtf(function (n) { n.subs = n.subs.filter(function (s) { return s.endpoint !== js.endpoint; }); n.subs.push({ endpoint: js.endpoint, keys: js.keys, at: todayIso() }); n.subs = n.subs.slice(-3); if (kind) n[kind].on = true; });
       S.thisSub = sub; toast("Bildirimler açıldı");
     } catch (e) { S.ntfErr = e.message || "Bildirimler açılamadı."; }
     S.ntfBusy = false; render();
@@ -528,25 +528,26 @@
   }
   function ntfSection() {
     var n = cfgOf(S.ntf), sup = pushOk(), ios = isIOS(), stand = isStandalone();
-    var on = sup && !!S.thisSub && Notification.permission === "granted";
+    var on = ntfReady();
     var h = '<div class="sh2">Bildirimler</div><div class="panel np">';
     if (!sup || (ios && !stand)) return h + '<div class="help" style="padding-top:14px">' + (ios && !stand ? "iPhone'da bildirim almak için uygulamayı ana ekrana ekleyip oradan açman gerekiyor (iOS 16.4 ve üstü)." : "Bu tarayıcı bildirimleri desteklemiyor.") + "</div></div>";
-    if (!on) h += '<div class="help" style="padding-top:14px">Akşam hatırlatması ve kandil haberleri için bu telefonda bir kez izin vermen yeterli. Saatleri izin verdikten sonra seçebilirsin.</div><button class="btn" data-act="ntf-on"' + (S.ntfBusy ? " disabled" : "") + ">" + (S.ntfBusy ? "Açılıyor…" : "Bu telefonda bildirimleri aç") + "</button>";
+    h += '<div style="height:8px"></div>' + nrow("aksam", "Akşam hatırlatması", "O gün eksik görev varsa", n.aksam, on) + nrow("ozel", "Kandil ve özel günler", "Bir gün önceden haber verir", n.ozel, on);
     if (S.ntfErr) h += '<div class="err">' + esc(S.ntfErr) + "</div>";
-    if (!on) return h + "</div>";
-    h += '<div style="height:8px"></div>' + nrow("aksam", "Akşam hatırlatması", "O gün eksik görev varsa", n.aksam) + nrow("ozel", "Kandil ve özel günler", "Bir gün önceden haber verir", n.ozel);
-    h += '<div class="help" style="padding-top:10px">İkisine aynı saati seçersen tek bildirimde birleşir. Bildirim seçtiğin saatten birkaç dakika sonra gelebilir.</div>';
-    if (on) h += '<div class="nbtns"><button class="btn sec" data-act="ntf-test">Deneme</button><button class="btn sec" data-act="ntf-off"' + (S.ntfBusy ? " disabled" : "") + ">Bu telefonda kapat</button></div>";
+    h += '<div class="help" style="padding-top:10px">' + (on ? "İkisine aynı saati seçersen tek bildirimde birleşir. Bildirim seçtiğin saatten birkaç dakika sonra gelebilir." : "İlk açtığında telefon bir kez bildirim izni isteyecek.") + "</div>";
+    if (on && (n.aksam.on || n.ozel.on)) h += '<div class="nbtns"><button class="btn sec" data-act="ntf-test">Deneme bildirimi</button></div>';
     return h + "</div>";
   }
-  function nrow(k, t, s, c) {
+  function nrow(k, t, s, c, dev) {
+    var act = !!dev && !!c.on;
     var opts = "";
     for (var hh = 7; hh <= 23; hh++) opts += '<option value="' + hh + '"' + (hh === Number(c.saat) ? " selected" : "") + ">" + String(hh).padStart(2, "0") + ":00</option>";
-    return '<div class="nrow"><span class="t">' + t + "<small>" + s + '</small></span><select class="hsel" data-ntf="' + k + '" data-f="saat" aria-label="' + t + ' saati"' + (c.on ? "" : " disabled") + ">" + opts + '</select><input type="checkbox" class="sw" data-ntf="' + k + '" data-f="on" aria-label="' + t + '"' + (c.on ? " checked" : "") + "></div>";
+    return '<div class="nrow"><span class="t">' + t + "<small>" + s + '</small></span><select class="hsel" data-ntf="' + k + '" data-f="saat" aria-label="' + t + ' saati"' + (act ? "" : " disabled") + ">" + opts + '</select><input type="checkbox" class="sw" data-ntf="' + k + '" data-f="on" aria-label="' + t + '"' + (act ? " checked" : "") + (S.ntfBusy ? " disabled" : "") + "></div>";
   }
   document.addEventListener("change", function (ev) {
     var el = ev.target; if (!el || !el.dataset || !el.dataset.ntf) return;
     var k = el.dataset.ntf, f = el.dataset.f, val = f === "on" ? el.checked : Number(el.value);
+    // İlk açılışta izin iste; izin verilmezse anahtar kapalı kalır
+    if (f === "on" && val && !ntfReady()) { enableNtf(k); return; }
     var n = cfgOf(S.ntf); n[k][f] = val; S.ntf = n; lsSet("uc_ntf", n); render();
     saveNtf(function (m) { m[k][f] = val; }).catch(function (e) { toast(e.message || "Ayar kaydedilemedi"); });
   });
