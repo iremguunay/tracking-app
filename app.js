@@ -523,7 +523,7 @@
     S.ntfBusy = false; render();
   }
   async function testNtf() {
-    try { var reg = await navigator.serviceWorker.ready; await reg.showNotification("Üç Aylar Takip", { body: "Deneme bildirimi. Hatırlatmalar böyle görünecek.", icon: "assets/icon-192.png?v=10", tag: "deneme" }); }
+    try { var reg = await navigator.serviceWorker.ready; await reg.showNotification("Deneme bildirimi", { body: "Hatırlatmalar böyle görünecek.", icon: "assets/icon-192.png?v=10", tag: "deneme" }); }
     catch (e) { toast("Bildirim gösterilemedi"); }
   }
   function ntfSection() {
@@ -531,8 +531,9 @@
     var on = sup && !!S.thisSub && Notification.permission === "granted";
     var h = '<div class="sh2">Bildirimler</div><div class="panel np">';
     if (!sup || (ios && !stand)) return h + '<div class="help" style="padding-top:14px">' + (ios && !stand ? "iPhone'da bildirim almak için uygulamayı ana ekrana ekleyip oradan açman gerekiyor (iOS 16.4 ve üstü)." : "Bu tarayıcı bildirimleri desteklemiyor.") + "</div></div>";
-    if (!on) h += '<div class="help" style="padding-top:14px">Hatırlatmaların bu telefona gelmesi için bir kez izin vermen yeterli.</div><button class="btn" data-act="ntf-on"' + (S.ntfBusy ? " disabled" : "") + ">" + (S.ntfBusy ? "Açılıyor…" : "Bu telefonda bildirimleri aç") + "</button>";
+    if (!on) h += '<div class="help" style="padding-top:14px">Akşam hatırlatması ve kandil haberleri için bu telefonda bir kez izin vermen yeterli. Saatleri izin verdikten sonra seçebilirsin.</div><button class="btn" data-act="ntf-on"' + (S.ntfBusy ? " disabled" : "") + ">" + (S.ntfBusy ? "Açılıyor…" : "Bu telefonda bildirimleri aç") + "</button>";
     if (S.ntfErr) h += '<div class="err">' + esc(S.ntfErr) + "</div>";
+    if (!on) return h + "</div>";
     h += '<div style="height:8px"></div>' + nrow("aksam", "Akşam hatırlatması", "O gün eksik görev varsa", n.aksam) + nrow("ozel", "Kandil ve özel günler", "Bir gün önceden haber verir", n.ozel);
     h += '<div class="help" style="padding-top:10px">İkisine aynı saati seçersen tek bildirimde birleşir. Bildirim seçtiğin saatten birkaç dakika sonra gelebilir.</div>';
     if (on) h += '<div class="nbtns"><button class="btn sec" data-act="ntf-test">Deneme</button><button class="btn sec" data-act="ntf-off"' + (S.ntfBusy ? " disabled" : "") + ">Bu telefonda kapat</button></div>";
