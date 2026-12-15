@@ -468,7 +468,7 @@
     var h = '<div class="li">' + tile(S.me) + '<span class="lt">' + esc(S.people[S.me]) + '</span><span class="lv">Bu telefon</span></div>';
     h += '<button class="li" data-act="sync"><span class="lt">Şimdi eşitle</span><span class="lv">' + (S.lastSync ? rel(S.lastSync.toISOString()) : "henüz yok") + (S.pending.length ? " · " + S.pending.length + " bekliyor" : "") + "</span>" + CHEV + "</button>";
     h += ntfSection();
-    h += '<button class="li" data-open="home"><span class="lt">Ana ekrana ekle</span><span class="lv">Nasıl?</span>' + CHEV + "</button>";
+    if (!isStandalone()) h += '<button class="li" data-open="home"><span class="lt">Ana ekrana ekle</span><span class="lv">Nasıl?</span>' + CHEV + "</button>";
     if (o === "home") h += '<div class="panel help" style="padding-top:16px">iPhone: Safari\'de Paylaş düğmesi › Ana Ekrana Ekle.<br>Android: Chrome menüsü (⋮) › Ana ekrana ekle.</div>';
     h += '<button class="li" data-open="out"><span class="lt">Eşleşme kodu</span><span class="lv">Bu telefonda kayıtlı</span>' + CHEV + "</button>";
     if (o === "out") h += '<div class="panel"><div class="help" style="padding-top:12px">Kodu bu telefondan silersen yeniden girmen gerekir. Gönderilmiş işaretlerin kaybolmaz.' + (S.pending.length ? " <b>Henüz gönderilmemiş " + S.pending.length + " işaretin var, önce internete bağlanıp eşitle.</b>" : "") + '</div><button class="btn sec" data-act="logout">Kodu bu telefondan sil</button></div>';
