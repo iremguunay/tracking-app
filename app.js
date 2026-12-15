@@ -408,7 +408,7 @@
         h += '<div class="mrow' + (day.id === tIso ? " today" : "") + '" id="d-' + day.id + '"><div class="dt">' + day.d.getDate() + " " + AYLAR[day.d.getMonth()] + "<i>" + GUNLER[day.wd] + " · " + esc(day.hijri) + "</i>" + (day.note ? "<em>✦ " + esc(day.note) + "</em>" : "") + "</div>";
         COLS.forEach(function (colDef) {
           var col = colDef.key, t = null;
-          day.tasks.forEach(function (x) { if (x === col || (C.alias && C.alias[x] === col) || (C.colOf && C.colOf[x] === col)) t = x; });
+          day.tasks.forEach(function (x) { var c = (C.colOf && C.colOf[x]) || (C.alias && C.alias[x]) || x; if (c === col) t = x; });
           if (!t) { h += m.kind.rest ? "<div></div>" : '<div class="na"></div>'; return; }
           var k = key(day, t), on = !!c[k], ex = c[k] === 2;
           h += '<button class="cb' + (ex ? " on ex" : on ? " on" : "") + '" data-k="' + k + '"' + (editable ? "" : " disabled") + ' aria-label="' + fmtDate(day) + " " + esc(T(t)[0]) + '" aria-pressed="' + on + '"><span>' + (ex ? "M" : CHECK) + "</span></button>";
