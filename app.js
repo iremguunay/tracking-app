@@ -24,7 +24,7 @@
     COLS = C.columns || [];
     applyLook();
   }
-  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar"; }
+  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar Takip"; }
   var COLS = [];
   function T(t) { return TASK_LABEL[t] || [t, ""]; }
   function isTri(k) { return !!C && (C.tri || []).indexOf(k.slice(11)) >= 0; }
@@ -295,7 +295,7 @@
     document.querySelectorAll(".view").forEach(function (el) { el.hidden = el.id !== "v-" + v; });
     $("#tabs").hidden = v === "kurulum";
     $("#hd").hidden = v === "kurulum";
-    document.querySelectorAll("#tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.v === v); });
+    markTab(v);
   }
   function header(small, big, sub) {
     $("#hd").innerHTML = '<div><small>' + small + "</small><h1>" + big + '</h1><div class="sub2" id="hs">' + (sub != null ? sub : syncLine()) + '</div></div><button class="me-btn" data-v="ayar" aria-label="Ayarlar">' + tile(S.me) + "</button>";
@@ -488,9 +488,9 @@
   function step(n, title, text, icon) { return '<div class="istep"><span class="n">' + n + '</span><span><b>' + title + "</b><small>" + text + "</small></span>" + (icon ? '<span class="ii">' + icon + "</span>" : "") + "</div>"; }
   function renderInstall() {
     var ua = navigator.userAgent, ios = isIOS(), br = ios ? (/CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : "Safari") : (/SamsungBrowser/.test(ua) ? "Samsung İnternet" : /Chrome/.test(ua) ? "Chrome" : "tarayıcı");
-    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
+    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar Takip, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
     if (installed) {
-      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar</b> simgesine dokun.") + "</div>";
+      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar Takip</b> simgesine dokun.") + "</div>";
     } else if (installEvt) {
       h += '<button class="btn" data-act="install">Ana ekrana ekle</button><div class="help" style="text-align:center;margin-top:10px">Telefon onay isteyecek, <b>Yükle</b> ya da <b>Ekle</b>\'ye dokun.</div>';
     } else if (ios) {
@@ -504,7 +504,7 @@
       }
       var o = br === "Safari" ? 1 : 2;
       h += step(o + 1, "Ana Ekrana Ekle'yi seç", "Paylaş ekranında listeyi yukarı kaydır, <b>Ana Ekrana Ekle</b> satırını bul.", PLUSQ);
-      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar</b> yazılı gelir, değiştirme.");
+      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar Takip</b> yazılı gelir, değiştirme.");
       h += "</div>";
       h += '<div class="help" style="margin:0 6px 12px">Link WhatsApp içinde açıldıysa ve bu düğmeleri göremiyorsan, sağ üstteki Safari pusulasına dokunup linki Safari\'de aç.</div>';
     } else {
@@ -515,7 +515,7 @@
       h += step(3, "Onayla", "<b>Ekle</b> ya da <b>Yükle</b>'ye dokun.");
       h += "</div>";
     }
-    h += '<div class="card pad then"><img src="assets/icon-180.png?v=10" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
+    h += '<div class="card pad then"><img src="assets/icon-180.png?v=10" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar Takip</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
     h += '<button class="btn sec" data-act="skipinstall">Şimdilik tarayıcıda devam et</button>';
     $("#v-kurulum").innerHTML = h;
   }
@@ -531,7 +531,7 @@
   // ---------- Olaylar ----------
   document.addEventListener("click", async function (ev) {
     var b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.v) { var nv = b.dataset.v; if (nv === S.view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; } vt("tab", function () { S.view = nv; S.open = ""; render(); window.scrollTo(0, 0); if (S.view === "takvim") jumpToday(); }); if (nv === "grup") pullAll(true); return; }
+    if (b.dataset.v) { var nv = b.dataset.v; if (nv === S.view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; } markTab(nv); vt("tab", function () { S.view = nv; S.open = ""; render(); window.scrollTo(0, 0); if (S.view === "takvim") jumpToday(); }); if (nv === "grup") pullAll(true); return; }
     if (b.dataset.k && !b.disabled) { toggle(b.dataset.k); return; }
     if (b.dataset.day != null) { var nd = Number(b.dataset.day); if (nd === S.dayIdx) return; vt(nd > S.dayIdx ? "next" : "prev", function () { S.dayIdx = nd; render(); }); return; }
     if (b.dataset.nav === "today") { vt("tab", function () { S.dayIdx = null; render(); }); return; }
@@ -568,6 +568,26 @@
     try { var t = document.startViewTransition(fn); t.finished.then(function () { delete root.dataset.dir; }, function () { delete root.dataset.dir; }); }
     catch (e) { delete root.dataset.dir; fn(); }
   }
+  // Alt menü: seçili sekmenin arkasındaki kapsül kayarak yeni sekmeye geçer
+  function markTab(v) {
+    document.querySelectorAll("#tabs button").forEach(function (b) { b.classList.toggle("on", b.dataset.v === v); });
+    movePill(true);
+  }
+  function movePill(anim) {
+    var nav = document.getElementById("tabs"); if (!nav || nav.hidden) return;
+    var pill = nav.querySelector(".pill");
+    if (!pill) { pill = document.createElement("span"); pill.className = "pill"; pill.setAttribute("aria-hidden", "true"); nav.insertBefore(pill, nav.firstChild); }
+    var b = nav.querySelector("button.on"); if (!b) return;
+    var x = b.offsetLeft, w = b.offsetWidth;
+    if (pill._x === x && pill._w === w) return;
+    var jump = !anim || pill._x == null;
+    if (jump) pill.style.transition = "none";
+    pill.style.translate = x + "px 0"; pill.style.width = w + "px";
+    if (jump) { void pill.offsetWidth; pill.style.transition = ""; }
+    else { pill.classList.remove("go"); void pill.offsetWidth; pill.classList.add("go"); }
+    pill._x = x; pill._w = w;
+  }
+  window.addEventListener("resize", function () { movePill(false); });
   function jumpToday() {
     var el = document.getElementById("d-" + todayIso());
     if (el) setTimeout(function () { el.scrollIntoView({ block: "center" }); }, 30);
