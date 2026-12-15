@@ -5,5 +5,6 @@ window.UC_CONFIG = {
   branch: "main",
   dataDir: "data",
   personFile: "data.json",
-  keysFile: "keys.json"
+  keysFile: "keys.json",
+  vapidPublic: "BJ_sLwddfYSC-SmrrvaoLycBTYOmUr1E3BvvzpojXlXeRGMAqsIhilEDulCjCmrmBClE7mYbhg1cK62TTX7IuYA"
 };

@@ -467,12 +467,88 @@
     header("Ayarlar", "Profil ve uygulama");
     var h = '<div class="li">' + tile(S.me) + '<span class="lt">' + esc(S.people[S.me]) + '</span><span class="lv">Bu telefon</span></div>';
     h += '<button class="li" data-act="sync"><span class="lt">Şimdi eşitle</span><span class="lv">' + (S.lastSync ? rel(S.lastSync.toISOString()) : "henüz yok") + (S.pending.length ? " · " + S.pending.length + " bekliyor" : "") + "</span>" + CHEV + "</button>";
+    h += ntfSection();
     h += '<button class="li" data-open="home"><span class="lt">Ana ekrana ekle</span><span class="lv">Nasıl?</span>' + CHEV + "</button>";
     if (o === "home") h += '<div class="panel help" style="padding-top:16px">iPhone: Safari\'de Paylaş düğmesi › Ana Ekrana Ekle.<br>Android: Chrome menüsü (⋮) › Ana ekrana ekle.</div>';
     h += '<button class="li" data-open="out"><span class="lt">Eşleşme kodu</span><span class="lv">Bu telefonda kayıtlı</span>' + CHEV + "</button>";
     if (o === "out") h += '<div class="panel"><div class="help" style="padding-top:12px">Kodu bu telefondan silersen yeniden girmen gerekir. Gönderilmiş işaretlerin kaybolmaz.' + (S.pending.length ? " <b>Henüz gönderilmemiş " + S.pending.length + " işaretin var, önce internete bağlanıp eşitle.</b>" : "") + '</div><button class="btn sec" data-act="logout">Kodu bu telefondan sil</button></div>';
     $("#v-ayar").innerHTML = h;
   }
+
+  // ---------- Bildirimler ----------
+  // Ayarlar kişinin kendi deposunda notify.json içinde durur; gönderimi GitHub'daki zamanlı görev yapar.
+  var NTF_DEF = { aksam: { on: true, saat: 20 }, ozel: { on: true, saat: 18 } };
+  S.ntf = lsGet("uc_ntf", null); S.ntfBusy = false; S.ntfErr = ""; S.thisSub = null;
+  function pushOk() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+  function cfgOf(o) { o = o || {}; return { aksam: Object.assign({}, NTF_DEF.aksam, o.aksam), ozel: Object.assign({}, NTF_DEF.ozel, o.ozel), subs: Array.isArray(o.subs) ? o.subs.slice() : [] }; }
+  function b64u(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  async function mySub() { if (!pushOk()) return null; try { var reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch (e) { return null; } }
+  async function loadNtf() {
+    if (S.me == null || !S.keys) return;
+    try { var r = await getJson(MYREPO(), "notify.json", WR(), true); S.ntf = cfgOf(r.json); lsSet("uc_ntf", S.ntf); } catch (e) {}
+    S.thisSub = await mySub();
+    if (S.view === "ayar") render();
+  }
+  async function saveNtf(mut) {
+    for (var a = 0; a < 3; a++) {
+      var cur = await getJson(MYREPO(), "notify.json", WR(), true), n = cfgOf(cur.json);
+      mut(n);
+      try { await putJson(MYREPO(), "notify.json", WR(), n, cur.sha, "bildirim ayarı"); S.ntf = n; lsSet("uc_ntf", n); return; }
+      catch (e) { if (e.status !== 409 || a === 2) throw e; }
+    }
+  }
+  async function enableNtf() {
+    if (!pushOk() || S.ntfBusy) return;
+    S.ntfBusy = true; S.ntfErr = "";
+    try {
+      var p = await Notification.requestPermission();
+      if (p !== "granted") throw new Error(p === "denied" ? "Bildirim izni kapalı. Telefonun Ayarlar › Bildirimler bölümünden Üç Aylar Takip için izin ver." : "İzin verilmedi.");
+      render();
+      var reg = await navigator.serviceWorker.ready;
+      var sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(CFG.vapidPublic) }));
+      var js = sub.toJSON();
+      await saveNtf(function (n) { n.subs = n.subs.filter(function (s) { return s.endpoint !== js.endpoint; }); n.subs.push({ endpoint: js.endpoint, keys: js.keys, at: todayIso() }); n.subs = n.subs.slice(-3); });
+      S.thisSub = sub; toast("Bildirimler açıldı");
+    } catch (e) { S.ntfErr = e.message || "Bildirimler açılamadı."; }
+    S.ntfBusy = false; render();
+  }
+  async function disableNtf() {
+    S.ntfBusy = true; S.ntfErr = ""; render();
+    try {
+      var sub = await mySub(), ep = sub && sub.endpoint;
+      if (sub) await sub.unsubscribe();
+      if (ep) await saveNtf(function (n) { n.subs = n.subs.filter(function (s) { return s.endpoint !== ep; }); });
+      S.thisSub = null; toast("Bu telefonda bildirimler kapandı");
+    } catch (e) { S.ntfErr = e.message || "Kapatılamadı."; }
+    S.ntfBusy = false; render();
+  }
+  async function testNtf() {
+    try { var reg = await navigator.serviceWorker.ready; await reg.showNotification("Üç Aylar Takip", { body: "Deneme bildirimi. Hatırlatmalar böyle görünecek.", icon: "assets/icon-192.png?v=10", tag: "deneme" }); }
+    catch (e) { toast("Bildirim gösterilemedi"); }
+  }
+  function ntfSection() {
+    var n = cfgOf(S.ntf), sup = pushOk(), ios = isIOS(), stand = isStandalone();
+    var on = sup && !!S.thisSub && Notification.permission === "granted";
+    var h = '<div class="sh2">Bildirimler</div><div class="panel np">';
+    if (!sup || (ios && !stand)) return h + '<div class="help" style="padding-top:14px">' + (ios && !stand ? "iPhone'da bildirim almak için uygulamayı ana ekrana ekleyip oradan açman gerekiyor (iOS 16.4 ve üstü)." : "Bu tarayıcı bildirimleri desteklemiyor.") + "</div></div>";
+    if (!on) h += '<div class="help" style="padding-top:14px">Hatırlatmaların bu telefona gelmesi için bir kez izin vermen yeterli.</div><button class="btn" data-act="ntf-on"' + (S.ntfBusy ? " disabled" : "") + ">" + (S.ntfBusy ? "Açılıyor…" : "Bu telefonda bildirimleri aç") + "</button>";
+    if (S.ntfErr) h += '<div class="err">' + esc(S.ntfErr) + "</div>";
+    h += '<div style="height:8px"></div>' + nrow("aksam", "Akşam hatırlatması", "O gün eksik görev varsa", n.aksam) + nrow("ozel", "Kandil ve özel günler", "Bir gün önceden haber verir", n.ozel);
+    h += '<div class="help" style="padding-top:10px">İkisine aynı saati seçersen tek bildirimde birleşir. Bildirim seçtiğin saatten birkaç dakika sonra gelebilir.</div>';
+    if (on) h += '<div class="nbtns"><button class="btn sec" data-act="ntf-test">Deneme</button><button class="btn sec" data-act="ntf-off"' + (S.ntfBusy ? " disabled" : "") + ">Bu telefonda kapat</button></div>";
+    return h + "</div>";
+  }
+  function nrow(k, t, s, c) {
+    var opts = "";
+    for (var hh = 7; hh <= 23; hh++) opts += '<option value="' + hh + '"' + (hh === Number(c.saat) ? " selected" : "") + ">" + String(hh).padStart(2, "0") + ":00</option>";
+    return '<div class="nrow"><span class="t">' + t + "<small>" + s + '</small></span><select class="hsel" data-ntf="' + k + '" data-f="saat" aria-label="' + t + ' saati"' + (c.on ? "" : " disabled") + ">" + opts + '</select><input type="checkbox" class="sw" data-ntf="' + k + '" data-f="on" aria-label="' + t + '"' + (c.on ? " checked" : "") + "></div>";
+  }
+  document.addEventListener("change", function (ev) {
+    var el = ev.target; if (!el || !el.dataset || !el.dataset.ntf) return;
+    var k = el.dataset.ntf, f = el.dataset.f, val = f === "on" ? el.checked : Number(el.value);
+    var n = cfgOf(S.ntf); n[k][f] = val; S.ntf = n; lsSet("uc_ntf", n); render();
+    saveNtf(function (m) { m[k][f] = val; }).catch(function (e) { toast(e.message || "Ayar kaydedilemedi"); });
+  });
 
   var setupState = { code: "", err: "", busy: false };
   var installEvt = null, installed = false;
@@ -531,7 +607,7 @@
   // ---------- Olaylar ----------
   document.addEventListener("click", async function (ev) {
     var b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.v) { var nv = b.dataset.v; if (nv === S.view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; } markTab(nv); vt("tab", function () { S.view = nv; S.open = ""; render(); window.scrollTo(0, 0); if (S.view === "takvim") jumpToday(); }); if (nv === "grup") pullAll(true); return; }
+    if (b.dataset.v) { var nv = b.dataset.v; if (nv === S.view) { window.scrollTo({ top: 0, behavior: "smooth" }); return; } markTab(nv); vt("tab", function () { S.view = nv; S.open = ""; render(); window.scrollTo(0, 0); if (S.view === "takvim") jumpToday(); }); if (nv === "grup") pullAll(true); if (nv === "ayar") loadNtf(); return; }
     if (b.dataset.k && !b.disabled) { toggle(b.dataset.k); return; }
     if (b.dataset.day != null) { var nd = Number(b.dataset.day); if (nd === S.dayIdx) return; vt(nd > S.dayIdx ? "next" : "prev", function () { S.dayIdx = nd; render(); }); return; }
     if (b.dataset.nav === "today") { vt("tab", function () { S.dayIdx = null; render(); }); return; }
@@ -556,6 +632,9 @@
       } catch (e) { setupState.err = e.message; setupState.busy = false; renderSetup(); }
       return;
     }
+    if (act === "ntf-on") { enableNtf(); return; }
+    if (act === "ntf-off") { disableNtf(); return; }
+    if (act === "ntf-test") { testNtf(); return; }
     if (act === "sync") { S.fail = 0; await saveMine(); await pullAll(); toast("Güncellendi"); return; }
     if (act === "logout") { try { ["uc_keys", "uc_content", "uc_people", "uc_prog", "uc_upd", "uc_pending", "uc_token", "uc_me", "uc_images"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} location.reload(); return; }
   });
@@ -599,7 +678,7 @@
   ["gesturestart", "gesturechange"].forEach(function (t) { document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false }); });
   document.addEventListener("touchmove", function (e) { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
   try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("portrait").catch(function () {}); } catch (e) {}
-  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) {} }
+  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () {}); } catch (e) {} }
   try { localStorage.removeItem("uc_token"); localStorage.removeItem("uc_images"); } catch (e) {}
   render();
   if (S.keys) { pullAll(true); if (S.pending.length) scheduleSave(500); }
