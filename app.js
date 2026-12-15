@@ -24,9 +24,21 @@
     COLS = C.columns || [];
     applyLook();
   }
-  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar Takip"; }
+  function applyLook() { if (C) document.title = C.pageTitle || "Üç Aylar"; }
   var COLS = [];
   function T(t) { return TASK_LABEL[t] || [t, ""]; }
+  function isTri(k) { return !!C && (C.tri || []).indexOf(k.slice(11)) >= 0; }
+  function ramStats(i, tIso) {
+    var c = S.prog[i] || {}, r = { tut: 0, maz: 0, bos: 0, kalan: 0, tot: 0, first: null, last: null, mk: null };
+    DAYS.forEach(function (day) {
+      day.tasks.forEach(function (t) {
+        if ((C.tri || []).indexOf(t) < 0) return;
+        var v = c[key(day, t)]; r.tot++; if (!r.first) { r.first = day.id; r.mk = day.m.key; } r.last = day.id;
+        if (v === 2) r.maz++; else if (v) r.tut++; else if (day.id < tIso) r.bos++; else r.kalan++;
+      });
+    });
+    return r;
+  }
   function fill(str, n) { return String(str || "").replace("{n}", n); }
   function todayIso() { return iso(new Date()); }
   function dayIndexFor(isoStr) {
@@ -135,7 +147,7 @@
     } finally { pulling = false; }
   }
   function applyOps(checked, ops) {
-    ops.forEach(function (o) { if (o.v) checked[o.id] = 1; else delete checked[o.id]; });
+    ops.forEach(function (o) { if (o.v) checked[o.id] = o.v; else delete checked[o.id]; });
     return checked;
   }
   var saveTimer = null, saving = false;
@@ -173,15 +185,15 @@
   function sortObj(o) { var r = {}; Object.keys(o).sort().forEach(function (k) { r[k] = o[k]; }); return r; }
   function describe(ops) {
     var last = ops[ops.length - 1];
-    return ops.length === 1 ? (last.v ? "işaretlendi " : "kaldırıldı ") + last.id : ops.length + " değişiklik";
+    return ops.length === 1 ? (last.v === 2 ? "mazeretli " : last.v ? "işaretlendi " : "kaldırıldı ") + last.id : ops.length + " değişiklik";
   }
 
   function toggle(k) {
     if (S.me == null) return;
     var mine = S.prog[S.me] || (S.prog[S.me] = {});
-    var v = !mine[k];
-    if (v) mine[k] = 1; else delete mine[k];
-    S.pending.push({ id: k, v: v ? 1 : 0 });
+    var cur = mine[k] || 0, v = isTri(k) ? (cur + 1) % 3 : (cur ? 0 : 1);
+    if (v) mine[k] = v; else delete mine[k];
+    S.pending.push({ id: k, v: v });
     S.rev++;
     persist(); render(); scheduleSave();
     if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
@@ -239,7 +251,7 @@
     var c = S.prog[i] || {}, done = 0, tot = 0, doneUp = 0, totUp = 0, per = {};
     DAYS.forEach(function (day) {
       day.tasks.forEach(function (t) {
-        var k = key(day, t), ok = !!c[k];
+        var k = key(day, t); if (c[k] === 2) return; var ok = !!c[k];
         tot++; if (ok) done++;
         if (day.id <= uptoIso) { totUp++; if (ok) doneUp++; }
         var p = per[day.m.key] || (per[day.m.key] = { d: 0, t: 0 }); p.t++; if (ok) p.d++;
@@ -348,13 +360,22 @@
     if (day.tasks.length) {
       var firstOpen = true;
       day.tasks.forEach(function (t) {
-        var k2 = key(day, t), on = !!mine[k2], L = T(t), cls2 = on ? " on" : (firstOpen ? " next" : "");
+        var k2 = key(day, t), on = !!mine[k2], ex = mine[k2] === 2, L = T(t), cls2 = ex ? " on ex" : on ? " on" : (firstOpen ? " next" : "");
         if (!on) firstOpen = false;
-        h += '<button class="act' + cls2 + '" data-k="' + k2 + '" aria-pressed="' + on + '"><span class="ic">' + esc(L[2] || "•") + '</span><span class="nm">' + esc(L[0]) + '</span><span class="tg">' + esc(L[1]) + '</span><span class="st">' + (cls2 === " next" ? HOUR : CHECK) + "</span></button>";
+        h += '<button class="act' + cls2 + '" data-k="' + k2 + '" aria-pressed="' + on + '"><span class="ic">' + esc(L[2] || "•") + '</span><span class="nm">' + esc(L[0]) + (isTri(k2) ? '<i class="hint">' + (ex ? "Mazeretli, tutulmadı" : on ? "Tutuldu" : "1 dokunuş: tuttum · 2: mazeretli") + "</i>" : "") + '</span><span class="tg">' + esc(L[1]) + '</span><span class="st">' + (ex ? "M" : cls2 === " next" ? HOUR : CHECK) + "</span></button>";
       });
     } else h += '<div class="rest">' + esc(day.m.emoji + " " + (C.restText || "")) + "</div>";
     h += "</div>";
     if (day.id !== tIso && ti >= 0 && ti < DAYS.length) h += '<button class="back" data-nav="today">Bugüne dön</button>';
+
+    // Ramazan orucu ve kaza borcu
+    var rs = ramStats(S.me, tIso);
+    if (rs.tot && (day.m.key === rs.mk || tIso >= rs.first)) {
+      h += '<div class="card"><div class="ch"><div><h2>Ramazan orucu</h2><div class="s">' + (tIso > rs.last ? "Ramazan tamamlandı" : "Bugüne kadar") + '</div></div><span class="r">Borç: ' + rs.maz + " gün</span></div>";
+      h += '<div class="trio"><div><span class="e">✅</span><span><small>Tutulan</small><b>' + rs.tut + ' gün</b></span></div><div><span class="e">📌</span><span><small>Kaza borcu</small><b>' + rs.maz + ' gün</b></span></div><div><span class="e">⏳</span><span><small>Kalan</small><b>' + rs.kalan + " gün</b></span></div></div>";
+      if (rs.bos) h += '<div class="note">' + rs.bos + " geçmiş gün işaretlenmemiş. Tutmadıysan iki kez dokunup mazeretli işaretle, borca eklensin.</div>";
+      h += "</div>";
+    }
 
     // Aylar
     h += '<div class="sh">Aylar</div><div class="pastel">';
@@ -376,6 +397,8 @@
     MONTHS.forEach(function (m) {
       var st = per[m.key];
       h += '<div class="card"><div class="ch"><h2>' + esc(m.emoji) + " " + esc(m.title) + '</h2><span class="r">' + (st ? st.d + " / " + st.t : "") + "</span></div>";
+      var rsm = ramStats(who, tIso);
+      if (rsm.mk === m.key) h += '<div class="borc">Tutulan ' + rsm.tut + ' gün · Kaza borcu <b>' + rsm.maz + " gün</b><br><span>Oruç: 1 dokunuş tutuldu, 2 dokunuş mazeretli (M)</span></div>";
       if (!m.kind.rest) {
         h += '<div class="mrow hd2"><div></div>';
         COLS.forEach(function (col) { var hd = m.kind.heads && m.kind.heads[col.key] != null ? m.kind.heads[col.key] : col.head; h += "<div>" + hd + "</div>"; });
@@ -385,10 +408,10 @@
         h += '<div class="mrow' + (day.id === tIso ? " today" : "") + '" id="d-' + day.id + '"><div class="dt">' + day.d.getDate() + " " + AYLAR[day.d.getMonth()] + "<i>" + GUNLER[day.wd] + " · " + esc(day.hijri) + "</i>" + (day.note ? "<em>✦ " + esc(day.note) + "</em>" : "") + "</div>";
         COLS.forEach(function (colDef) {
           var col = colDef.key, t = null;
-          day.tasks.forEach(function (x) { if (x === col || (C.alias && C.alias[x] === col)) t = x; });
+          day.tasks.forEach(function (x) { if (x === col || (C.alias && C.alias[x] === col) || (C.colOf && C.colOf[x] === col)) t = x; });
           if (!t) { h += m.kind.rest ? "<div></div>" : '<div class="na"></div>'; return; }
-          var k = key(day, t), on = !!c[k];
-          h += '<button class="cb' + (on ? " on" : "") + '" data-k="' + k + '"' + (editable ? "" : " disabled") + ' aria-label="' + fmtDate(day) + " " + esc(T(t)[0]) + '" aria-pressed="' + on + '"><span>' + CHECK + "</span></button>";
+          var k = key(day, t), on = !!c[k], ex = c[k] === 2;
+          h += '<button class="cb' + (ex ? " on ex" : on ? " on" : "") + '" data-k="' + k + '"' + (editable ? "" : " disabled") + ' aria-label="' + fmtDate(day) + " " + esc(T(t)[0]) + '" aria-pressed="' + on + '"><span>' + (ex ? "M" : CHECK) + "</span></button>";
         });
         h += "</div>";
       });
@@ -402,7 +425,7 @@
     DAYS.forEach(function (day) {
       if (mk !== "all" && day.m.key !== mk) return;
       if (day.id > tIso) return;
-      day.tasks.forEach(function (x) { t++; if (c[key(day, x)]) d++; });
+      day.tasks.forEach(function (x) { var v = c[key(day, x)]; if (v === 2) return; t++; if (v) d++; });
     });
     return { d: d, t: t, p: pct(d, t) };
   }
@@ -465,9 +488,9 @@
   function step(n, title, text, icon) { return '<div class="istep"><span class="n">' + n + '</span><span><b>' + title + "</b><small>" + text + "</small></span>" + (icon ? '<span class="ii">' + icon + "</span>" : "") + "</div>"; }
   function renderInstall() {
     var ua = navigator.userAgent, ios = isIOS(), br = ios ? (/CriOS/.test(ua) ? "Chrome" : /FxiOS/.test(ua) ? "Firefox" : /EdgiOS/.test(ua) ? "Edge" : "Safari") : (/SamsungBrowser/.test(ua) ? "Samsung İnternet" : /Chrome/.test(ua) ? "Chrome" : "tarayıcı");
-    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar Takip, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
+    var h = '<div class="welcome"><small>Hoş geldin,</small><h1>Uygulamayı telefonuna ekle</h1><div class="help">Üç Aylar, App Store ya da Play Store\'dan indirilen bir uygulama değil. Bu sayfayı ana ekranına eklediğinde normal bir uygulama gibi açılır. Bir kez yapman yeterli, 1 dakika sürer.</div></div>';
     if (installed) {
-      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar Takip</b> simgesine dokun.") + "</div>";
+      h += '<div class="card pad">' + step("✓", "Eklendi", "Şimdi bu sayfayı kapat ve ana ekranındaki <b>Üç Aylar</b> simgesine dokun.") + "</div>";
     } else if (installEvt) {
       h += '<button class="btn" data-act="install">Ana ekrana ekle</button><div class="help" style="text-align:center;margin-top:10px">Telefon onay isteyecek, <b>Yükle</b> ya da <b>Ekle</b>\'ye dokun.</div>';
     } else if (ios) {
@@ -481,7 +504,7 @@
       }
       var o = br === "Safari" ? 1 : 2;
       h += step(o + 1, "Ana Ekrana Ekle'yi seç", "Paylaş ekranında listeyi yukarı kaydır, <b>Ana Ekrana Ekle</b> satırını bul.", PLUSQ);
-      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar Takip</b> yazılı gelir, değiştirme.");
+      h += step(o + 2, "Ekle'ye dokun", "Sağ üstteki <b>Ekle</b>. Ad olarak <b>Üç Aylar</b> yazılı gelir, değiştirme.");
       h += "</div>";
       h += '<div class="help" style="margin:0 6px 12px">Link WhatsApp içinde açıldıysa ve bu düğmeleri göremiyorsan, sağ üstteki Safari pusulasına dokunup linki Safari\'de aç.</div>';
     } else {
@@ -492,7 +515,7 @@
       h += step(3, "Onayla", "<b>Ekle</b> ya da <b>Yükle</b>'ye dokun.");
       h += "</div>";
     }
-    h += '<div class="card pad then"><img src="assets/icon-180.png?v=10" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar Takip</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
+    h += '<div class="card pad then"><img src="assets/icon-180.png?v=10" alt=""><span><b>Sonra</b><small>Ana ekranındaki <b>Üç Aylar</b> simgesinden aç ve sana gönderilen eşleşme kodunu gir.</small></span></div>';
     h += '<button class="btn sec" data-act="skipinstall">Şimdilik tarayıcıda devam et</button>';
     $("#v-kurulum").innerHTML = h;
   }

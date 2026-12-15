@@ -69,6 +69,13 @@ svg{width:20px;height:20px;display:block}
 .act.on .ic{background:#cdf3c8}
 .act.on .tg{background:rgba(255,255,255,.75)}
 .act.on .st{background:var(--ok);color:#fff}
+.act.ex{background:linear-gradient(90deg,#f4edfb,#faf7fd)}
+.act.ex .ic{background:#eadcf5}
+.act.ex .st{background:#b99ad6;color:#fff;font-weight:800;font-size:15px}
+.act .hint{display:block;font-style:normal;font-size:12px;color:var(--mut);font-weight:500;margin-top:2px}
+.cb.on.ex span{background:#cdb4e3;color:#fff;font-weight:800;font-size:12px}
+.borc{margin:0 20px 12px;padding:10px 14px;border-radius:14px;background:#fbf2d4;color:#6b4a00;font-size:14px;line-height:1.5}
+.borc span{font-size:12px;opacity:.75}
 .act.next{background:linear-gradient(90deg,#fff8de,#fffcf1)}
 .act.next .ic{background:#ffeeb0}
 .act.next .st{background:var(--warn);color:#fff}
